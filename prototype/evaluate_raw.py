@@ -18,7 +18,7 @@ for name, c in json.load(open("../data/raw.json")).items():
             print(f"   {s:5.1f}-{e:5.1f}  MISSED"); continue
         left.remove(hit); found += 1
         end = hit.end if hit.end is not None else last
-        ok = max(0, hit.start - 5) <= s and min(last, end + 3) >= min(last, e)  # does the saved clip hold the whole climb?
+        ok = max(0, hit.start - 5) <= s + .5 and min(last, end + 2) >= min(last, e)  # does the saved clip hold the whole climb?
         covered += ok
         want = res[0] if res else "attempt"
         print(f"   {s:5.1f}-{e:5.1f}  {hit.start:5.1f}-{end:5.1f} {hit.result}{'' if hit.result == want else f' (should be {want})'}{'' if ok else '  CUT'}")

@@ -1,0 +1,183 @@
+package com.nylio.sendcam.data
+
+import android.content.ContentValues
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.media.MediaMetadataRetriever
+import android.net.Uri
+import android.provider.MediaStore
+import android.util.LruCache
+import androidx.annotation.OptIn
+import androidx.media3.common.Effect
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.Crop
+import androidx.media3.effect.Presentation
+import androidx.media3.transformer.Composition
+import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.Effects
+import androidx.media3.transformer.ExportException
+import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.Transformer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+
+private inline fun <T> retriever(block: (MediaMetadataRetriever) -> T): T {
+    val r = MediaMetadataRetriever()
+    try { return block(r) } finally { r.release() }
+}
+
+private val thumbs = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+    override fun sizeOf(key: String, value: Bitmap) = value.byteCount
+}
+
+suspend fun loadThumb(clip: Clip): Bitmap? = withContext(Dispatchers.IO) {
+    thumbs[clip.thumb.path] ?: runCatching {
+        if (!clip.thumb.exists()) makeThumb(clip.file, clip.trimEndMs - 1000)
+        BitmapFactory.decodeFile(clip.thumb.path)
+    }.getOrNull()?.also { thumbs.put(clip.thumb.path, it) }
+}
+
+/** A picture from near the end of the climb, where the climber is highest. */
+fun makeThumb(video: File, atMs: Long) = retriever { r ->
+    r.setDataSource(video.path)
+    val frame = r.getScaledFrameAtTime(maxOf(0, atMs) * 1000, MediaMetadataRetriever.OPTION_CLOSEST, 360, 640)
+    if (frame != null) File(video.parentFile, video.nameWithoutExtension + ".jpg").outputStream().use {
+        frame.compress(Bitmap.CompressFormat.JPEG, 85, it)
+    }
+}
+
+data class VideoInfo(val uri: Uri, val takenAt: Long, val dateKnown: Boolean, val durationMs: Long, val thumb: Bitmap?)
+
+suspend fun readVideo(context: Context, uri: Uri): VideoInfo? = withContext(Dispatchers.IO) {
+    runCatching {
+        retriever { r ->
+            r.setDataSource(context, uri)
+            val date = parseVideoDate(r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DATE)) ?: dateTaken(context, uri)
+            val duration = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLong() ?: 0
+            val thumb = r.getScaledFrameAtTime(duration * 500, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 180, 320)
+            VideoInfo(uri, date ?: System.currentTimeMillis(), date != null, duration, thumb)
+        }
+    }.getOrNull()
+}
+
+/** Video files store their date in UTC. Editors that drop it leave 1904 or 1970. */
+fun parseVideoDate(text: String?): Long? = runCatching {
+    LocalDateTime.parse(text!!.take(15), DateTimeFormatter.ofPattern("yyyyMMdd'T'HHmmss"))
+        .toInstant(ZoneOffset.UTC).toEpochMilli()
+}.getOrNull()?.takeIf { it > 1_000_000_000_000 }
+
+private fun dateTaken(context: Context, uri: Uri): Long? = runCatching {
+    context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DATE_TAKEN), null, null, null)?.use {
+        if (it.moveToFirst()) it.getLong(0).takeIf { ms -> ms > 1_000_000_000_000 } else null
+    }
+}.getOrNull()
+
+suspend fun importVideo(context: Context, video: VideoInfo, sessionId: Long, isSend: Boolean) = withContext(Dispatchers.IO) {
+    val library = Library.get(context)
+    val file = File(library.folder, "import_${System.nanoTime()}.mp4")
+    try {
+        context.contentResolver.openInputStream(video.uri)!!.use { input -> file.outputStream().use { input.copyTo(it) } }
+        runCatching { makeThumb(file, video.durationMs / 2) }
+        library.addClip(sessionId, file, video.takenAt, video.durationMs, 0, video.durationMs, isSend, imported = true)
+    } catch (e: Exception) {
+        file.delete()
+        throw e
+    }
+}
+
+/** Trims the clip, crops it to 4:5 and saves it in the gallery album "SendCam". Returns its address. */
+@OptIn(UnstableApi::class)
+suspend fun saveForInstagram(context: Context, clip: Clip): Uri {
+    clip.savedUri?.let { saved ->
+        val uri = Uri.parse(saved)
+        val exists = withContext(Dispatchers.IO) {
+            runCatching { context.contentResolver.openFileDescriptor(uri, "r")!!.close() }.isSuccess
+        }
+        if (exists) return uri
+    }
+    val out = File(context.cacheDir, "export_${clip.id}.mp4")
+    val (width, height) = withContext(Dispatchers.IO) { uprightSize(clip.file) }
+    try {
+        withContext(Dispatchers.Main) { transform(context, clip, out, cropEffects(width, height, clip.cropCenter)) }
+        val uri = withContext(Dispatchers.IO) { addToGallery(context, clip, out) }
+        Library.get(context).setSaved(clip.id, uri.toString())
+        return uri
+    } finally {
+        out.delete()
+    }
+}
+
+private fun uprightSize(file: File): Pair<Int, Int> = retriever { r ->
+    r.setDataSource(file.path)
+    fun int(key: Int) = r.extractMetadata(key)?.toInt() ?: 0
+    val w = int(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
+    val h = int(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
+    if (int(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION) % 180 == 90) h to w else w to h
+}
+
+@OptIn(UnstableApi::class)
+private fun cropEffects(width: Int, height: Int, center: Float): List<Effect> {
+    val target = 4f / 5f
+    val aspect = width.toFloat() / height
+    val crop = if (aspect <= target) {
+        val part = aspect / target // share of the height that is kept
+        val top = (center - part / 2).coerceIn(0f, 1f - part)
+        Crop(-1f, 1f, 1f - 2f * (top + part), 1f - 2f * top)
+    } else {
+        val part = target / aspect
+        Crop(-part, part, -1f, 1f)
+    }
+    return listOf(crop, Presentation.createForWidthAndHeight(1080, 1350, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP))
+}
+
+@OptIn(UnstableApi::class)
+private suspend fun transform(context: Context, clip: Clip, out: File, effects: List<Effect>) =
+    suspendCancellableCoroutine { done ->
+        val item = MediaItem.Builder().setUri(Uri.fromFile(clip.file)).setClippingConfiguration(
+            MediaItem.ClippingConfiguration.Builder().setStartPositionMs(clip.trimStartMs).setEndPositionMs(clip.trimEndMs).build(),
+        ).build()
+        val transformer = Transformer.Builder(context)
+            .setVideoMimeType(MimeTypes.VIDEO_H264)
+            .addListener(object : Transformer.Listener {
+                override fun onCompleted(composition: Composition, result: ExportResult) = done.resume(Unit)
+                override fun onError(composition: Composition, result: ExportResult, e: ExportException) =
+                    done.resumeWithException(e)
+            })
+            .build()
+        transformer.start(EditedMediaItem.Builder(item).setEffects(Effects(emptyList(), effects)).build(), out.path)
+        done.invokeOnCancellation {
+            android.os.Handler(android.os.Looper.getMainLooper()).post { transformer.cancel() }
+        }
+    }
+
+private fun addToGallery(context: Context, clip: Clip, file: File): Uri {
+    val taken = LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(clip.takenAt), ZoneId.systemDefault())
+    val values = ContentValues().apply {
+        put(MediaStore.Video.Media.DISPLAY_NAME, "SendCam_" + taken.format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")) + ".mp4")
+        put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+        put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/SendCam")
+        put(MediaStore.Video.Media.DATE_TAKEN, clip.takenAt)
+        put(MediaStore.Video.Media.IS_PENDING, 1)
+    }
+    val resolver = context.contentResolver
+    val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)!!
+    try {
+        resolver.openOutputStream(uri)!!.use { o -> file.inputStream().use { it.copyTo(o) } }
+        resolver.update(uri, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null)
+    } catch (e: Exception) {
+        resolver.delete(uri, null, null)
+        throw e
+    }
+    return uri
+}

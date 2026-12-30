@@ -1,0 +1,154 @@
+package com.nylio.sendcam.ui
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.nylio.sendcam.data.Clip
+import com.nylio.sendcam.data.Session
+import com.nylio.sendcam.data.loadThumb
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val monthFormat = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)
+private val weekday = DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)
+
+fun count(n: Int, one: String) = if (n == 1) "1 $one" else "$n ${one}s"
+
+@Composable
+fun rememberVideoPicker(onPicked: (List<Uri>) -> Unit): () -> Unit {
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(50)) {
+        if (it.isNotEmpty()) onPicked(it)
+    }
+    return { launcher.launch(PickVisualMediaRequest(PickVisualMedia.VideoOnly)) }
+}
+
+@Composable
+fun HomeScreen(sessions: List<Session>?, onOpen: (Long) -> Unit, onNew: () -> Unit, onContinue: (Long) -> Unit, onImport: (List<Uri>) -> Unit) {
+    val pick = rememberVideoPicker(onImport)
+    Column(Modifier.fillMaxSize().background(Wall).statusBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Sessions", Modifier.weight(1f), style = MaterialTheme.typography.headlineLarge)
+            TextButton(onClick = pick) { Text("Import videos", color = Dust) }
+        }
+        Box(Modifier.weight(1f)) {
+            when {
+                sessions == null -> Unit
+                sessions.isEmpty() -> Column(Modifier.align(Alignment.Center).padding(32.dp)) {
+                    ChalkTally(4)
+                    Spacer(Modifier.height(16.dp))
+                    Text("No sessions yet", style = MaterialTheme.typography.headlineSmall)
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "Start one at the gym: prop up your phone, mark the start and finish holds, and climb. Every try is filmed for you.",
+                        color = Dust, style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
+                else -> LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+                    sessions.groupBy { YearMonth.from(it.date) }.forEach { (month, list) ->
+                        item(key = "$month") {
+                            Text(
+                                month.format(monthFormat), Modifier.padding(start = 20.dp, top = 24.dp, bottom = 4.dp),
+                                color = Dust, style = MaterialTheme.typography.titleMedium,
+                            )
+                        }
+                        items(list, key = { it.id }) { SessionRow(it) { onOpen(it.id) } }
+                    }
+                }
+            }
+        }
+        val current = sessions?.firstOrNull()?.takeIf { it.date == LocalDate.now() }
+        Row(
+            Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (current != null) {
+                QuietButton("New session", onClick = onNew)
+                MainButton("Continue today", Modifier.weight(1f)) { onContinue(current.id) }
+            } else {
+                MainButton("New session", Modifier.weight(1f), onClick = onNew)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SessionRow(session: Session, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(onClickLabel = "Open session", onClick = onClick).padding(start = 20.dp, top = 14.dp, bottom = 14.dp),
+    ) {
+        Column(Modifier.width(74.dp)) {
+            Text("${session.date.dayOfMonth}", style = MaterialTheme.typography.displayLarge)
+            Text(session.date.format(weekday), color = Dust, style = MaterialTheme.typography.titleMedium)
+        }
+        Column(Modifier.weight(1f)) {
+            val strip = (session.sends + session.attempts).take(5)
+            if (strip.isEmpty()) {
+                Box(Modifier.height(116.dp), Alignment.CenterStart) { Text("Nothing filmed yet", color = Dust) }
+            } else {
+                Row(Modifier.height(116.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    strip.forEach { Thumb(it, Modifier.width(65.dp).height(116.dp), dim = !it.isSend) }
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    count(session.sends.size, "send"), color = if (session.sends.isEmpty()) Dust else Hold,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                if (session.attempts.isNotEmpty()) {
+                    Spacer(Modifier.width(16.dp))
+                    ChalkTally(session.attempts.size, Modifier.semantics { contentDescription = count(session.attempts.size, "attempt") }, max = 20)
+                    Text("${session.attempts.size}", color = Dust, style = MaterialTheme.typography.titleMedium)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun Thumb(clip: Clip, modifier: Modifier = Modifier, dim: Boolean = false, corner: Int = 8) {
+    val picture by produceState<android.graphics.Bitmap?>(null, clip.id) { value = loadThumb(clip) }
+    Box(modifier.clip(RoundedCornerShape(corner.dp)).background(Panel)) {
+        picture?.let {
+            Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = if (dim) .55f else 1f)
+        }
+    }
+}

@@ -29,8 +29,9 @@ class Config:
     off_mat: float = 0.5  # feet off the mat for this long = started
     on_mat: float = 0.5  # feet back on the mat for this long = attempt over
     finish_hold: float = 1.0  # both hands on the finish for this long = send
+    margin: float = 0.01  # raises the mat line: feet right at the wall look slightly above it
     max_jump: float = 0.25  # the climber cannot move further than this between two sightings
-    lost: float = 15.0  # give up only after this long without seeing the climber
+    lost: float = 8.0  # give up only after this long without seeing the climber
     gap: float = 0.35  # a missed detection shorter than this does not reset a timer
     pre_roll: float = 5.0
     post_roll: float = 3.0
@@ -86,7 +87,7 @@ class Detector:
         )
 
     def _on_mat(self, person):
-        return max(person[i][1] for i in FEET) > self.route.mat_y
+        return max(person[i][1] for i in FEET) > self.route.mat_y - self.cfg.margin
 
     @staticmethod
     def _hip(person):
