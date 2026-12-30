@@ -22,13 +22,11 @@ def extract(video, model, fps=10.0, height=640, people=3):
         min_tracking_confidence=0.4,
     )
     cap = cv2.VideoCapture(video)
-    src_fps = cap.get(cv2.CAP_PROP_FPS)
     times, poses, cost = [], [], []
-    next_t, i = 0.0, 0
+    next_t = 0.0
     with vision.PoseLandmarker.create_from_options(options) as landmarker:
         while cap.grab():
-            t = i / src_fps
-            i += 1
+            t = cap.get(cv2.CAP_PROP_POS_MSEC) / 1000  # phone videos have a variable frame rate
             if t + 1e-6 < next_t:
                 continue
             next_t += 1.0 / fps

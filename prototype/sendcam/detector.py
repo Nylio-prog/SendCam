@@ -140,6 +140,11 @@ class Detector:
         self.climb.end, self.climb.result = t, result
         return "end"
 
+    def stop(self):
+        """The recording stops: a climb in progress ends when the climber was last seen."""
+        if self.climb and self.climb.end is None:
+            self._end(self.seen, "lost")
+
     def next_climb(self):
         """Return the finished climb and wait for the next one."""
         done = self.climb
@@ -152,12 +157,13 @@ class Detector:
 
 
 def run(route, times, frames, cfg=None):
-    """All climbs in a recording. The last one has end=None if it never finished."""
+    """All climbs in a recording."""
     d = Detector(route, cfg or Config())
     climbs = []
     for t, people in zip(times, frames):
         if d.step(float(t), people) == "end":
             climbs.append(d.next_climb())
+    d.stop()
     if d.climb:
         climbs.append(d.climb)
     return climbs

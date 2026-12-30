@@ -16,19 +16,25 @@ The logic is in [`detector.py`](prototype/sendcam/detector.py). It has no video 
 
 ## Results so far
 
-Four clips, one climber, MediaPipe Pose, compared with times annotated by eye:
+MediaPipe Pose, one climber, compared with times annotated by eye.
 
-| | Result |
-|---|---|
-| Someone found | 93 to 100% of frames, depending on clip and model |
-| Start | 4 of 4, within 0.8 s |
-| Finish | 3 of 3, within 0.9 s (the 4th clip ends as the finish is reached) |
+**10 raw recordings** (7.4 minutes, 19 climbs: 18 falls and 1 send, with waiting and walking in and out of frame). The detector was not tuned on them:
 
-What this does **not** show yet:
+| Model | Climbs found | Whole climb in the saved clip | Extra clips |
+|---|---|---|---|
+| full | 19 of 19 | 19 of 19 | 1 (a jump to a hold) |
+| lite | 18 of 19 | 18 of 19 | 4 |
 
-- The clips were already trimmed for posting, and the hold positions and `reach` were set on these same clips.
-- No real fall, no other people in frame, no long waiting time. Falls are only simulated (`stress.py`), other people only in unit tests.
-- The finish is the weak spot: it depends on how precisely the hold is tapped, because a hand on a neighbouring hold can count.
+With hold taps off by up to 5% of the frame, `full` still saves 98% of the climbs completely.
+
+**4 clips trimmed for posting** (used to choose the settings): start 4 of 4 within 0.8 s, finish 3 of 3 within 0.9 s.
+
+Known limits:
+
+- About 1 climb in 5 starts more than 1.5 s early (up to 9 s): standing against the wall with one foot on a hold can look like being off the mat. Nothing is cut, the clip is just longer.
+- A climber who falls out of frame counts as "lost" and not as an attempt, and the app would wait 15 s before it saves the clip.
+- Only 1 send in the raw recordings, so the finish is barely tested.
+- Nobody else climbs in these recordings. Other people are only covered by unit tests.
 - Nothing was measured on a phone.
 
 ## Run it
@@ -44,10 +50,10 @@ uv run python evaluate.py full   # compare with clips.json (all clips listed the
 uv run pytest
 ```
 
-Videos, poses and models are git-ignored. `clips.json` holds the taps and annotated times per clip.
+Videos, poses and models are git-ignored. `clips.json` holds the taps and annotated times per clip. `evaluate_raw.py` and `stress_raw.py` do the same for raw recordings, with annotations in `data/raw.json` (local). `annotate.py` makes the images used to annotate.
 
 ## Next steps
 
-1. Test on raw, untrimmed gym videos: falls, other climbers, waiting time.
+1. Learn the height of the standing foot instead of relying only on the mat line, and test with other climbers in frame.
 2. Make the finish robust, for example by recording until the climber is back on the mat and then cutting after the last hold.
 3. Android app in Kotlin: camera with a rolling buffer, MediaPipe, the ported detector.

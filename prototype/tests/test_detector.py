@@ -77,3 +77,9 @@ def test_clip_adds_seconds_before_and_after():
     d = Detector(ROUTE, Config(pre_roll=5, post_roll=3))
     (climb,) = play((10, [READY]), (2, [ON_WALL]), (3, [MIDDLE]), (3, [TOP]))
     assert d.clip(climb) == pytest.approx((5, 18))
+
+
+def test_fall_out_of_frame_ends_when_last_seen():
+    (climb,) = play((1, [READY]), (2, [ON_WALL]), (1, [MIDDLE]), (5, []))
+    assert climb.end == pytest.approx(3.9)
+    assert climb.result == "lost"
