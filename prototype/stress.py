@@ -1,35 +1,55 @@
-"""How much do the results depend on the settings and on how precisely the user taps? Uses cached poses."""
-import glob, itertools, json
-import numpy as np
-from sendcam.detector import Config, Route, run
+"""How the detector copes with worse conditions than the recordings: other framing, noise, missed people.
 
-clips = json.load(open("clips.json"))
-data = {(k, m): np.load(glob.glob(f"../data/poses/{k}_*_{m}.npz")[0]) for k in clips for m in ("lite", "full")}
-data = {k: (d["t"], d["poses"]) for k, d in data.items()}
+Usage: python stress.py [full|lite|phone]
+"""
+import sys
+import numpy as np
+from evaluate import load
+from sendcam.detector import run
+
+DATA = list(load(sys.argv[1] if len(sys.argv) > 1 else "full"))
 rng = np.random.default_rng(0)
 
-def score(reach, tap, mat, trials):
-    ok = starts = ends = n = 0
-    for (k, m), (t, p) in data.items():
-        c = clips[k]
-        for _ in range(trials):
-            j = lambda h: [(x + rng.uniform(-tap, tap), y + rng.uniform(-tap, tap)) for x, y in h]
-            got = run(Route(j(c["start"]), j(c["finish"]), c["mat_y"] + rng.uniform(-mat, mat)), t, p, Config(reach=reach))
-            n += 1
-            s = len(got) == 1 and abs(got[0].start - c["true_start"]) <= 1.5
-            e = s and got[0].result == "send" and abs(got[0].end - (c["true_finish"] or 26.6)) <= 1.5
-            starts += s; ends += e
-    return f"start {starts/n:4.0%}  start+finish {ends/n:4.0%}"
 
-print("within 1.5 s of the annotation (clip 4 finish taken as 26.6)")
-for reach in (0.06, 0.08, 0.10, 0.12, 0.15):
-    print(f"reach {reach:.2f} | exact taps {score(reach, 0, 0, 1)} | taps +-3% {score(reach, .03, 0, 25)} | mat +-2% {score(reach, 0, .02, 25)}")
+def score(change):
+    n = found = extra = wrong = early = late = 0
+    for name, t, P, climbs in DATA:
+        t2, P2 = change(t, P.copy())
+        left = run(t2, P2)
+        for s, e, want in climbs:
+            n += 1; e = e or float(t[-1])
+            g = next((g for g in left if g.start < e and g.end > s), None)
+            if g is None: continue
+            left.remove(g); found += 1
+            wrong += want != "cut" and (g.result == "send") != (want == "send")
+            early += g.start < s - 1.5; late += g.start > s + 1
+        extra += len(left)
+    return np.array([found, extra, wrong, early, late]), n
 
-print("simulated fall: climb to T, then the same poses backwards at 4x speed down to the mat")
-for (k, m), (t, p) in data.items():
-    c = clips[k]
-    for T in (8, 16):
-        i = int(T * 10)
-        q = np.concatenate([p[:i], p[i:0:-4], np.repeat(p[:1], 15, 0)])
-        got = run(Route(c["start"], c["finish"], c["mat_y"]), np.arange(len(q)) / 10, q)
-        print(k, m, f"back on the mat by {(i + i // 4) / 10:.1f}:", [(round(g.start, 1), g.end and round(g.end, 1), g.result) for g in got])
+
+def zoom(k, dy=0.0):
+    """The same scene filmed from further away: everything shrinks around the middle of the picture."""
+    def f(t, P):
+        P[..., 0] = .5 + (P[..., 0] - .5) * k; P[..., 1] = .5 + (P[..., 1] - .5) * k + dy
+        return t, P
+    return f
+
+
+def noise(sd):
+    def f(t, P): P[..., :2] += rng.normal(0, sd, P[..., :2].shape); return t, P
+    return f
+
+
+def drop(share):
+    def f(t, P): P[rng.random(len(t)) < share] = np.nan; return t, P
+    return f
+
+
+print("changed            climbs found  extra  wrong send/attempt  early  late")
+for label, change, times in (("nothing", lambda t, P: (t, P), 1), ("noise 0.3%", noise(.003), 5), ("noise 0.6%", noise(.006), 5),
+                             ("20% missed", drop(.2), 5), ("40% missed", drop(.4), 5), ("5 per second", lambda t, P: (t[::2], P[::2]), 1),
+                             ("10% smaller", zoom(.9), 1), ("20% smaller", zoom(.8), 1), ("30% smaller", zoom(.7), 1),
+                             ("5% lower", zoom(1, .05), 1), ("5% higher", zoom(1, -.05), 1)):
+    r = [score(change) for _ in range(times)]
+    m = np.mean([x[0] for x in r], axis=0)
+    print(f"{label:18s} {m[0]:5.1f} of {r[0][1]}   {m[1]:4.1f}   {m[2]:4.1f}               {m[3]:4.1f}   {m[4]:4.1f}")

@@ -3,12 +3,10 @@ package com.nylio.sendcam
 import com.nylio.sendcam.data.CROP_HEIGHT
 import com.nylio.sendcam.data.Session
 import com.nylio.sendcam.data.cropCenterFor
-import com.nylio.sendcam.data.fitsCrop
 import com.nylio.sendcam.data.moveDays
 import com.nylio.sendcam.data.parseVideoDate
 import com.nylio.sendcam.data.sessionFor
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -42,7 +40,6 @@ class LibraryTest {
     @Test fun cropHoldsTheWholeClimb() {
         val center = cropCenterFor(.13f, .78f) // a real recording whose finish a centred crop would cut
         assertTrue(center - CROP_HEIGHT / 2 < .13f - .04f && center + CROP_HEIGHT / 2 > .78f)
-        assertTrue(fitsCrop(.13f, .78f))
-        assertFalse(fitsCrop(.05f, .95f))
+        assertEquals(.5f, cropCenterFor(.4f, .8f), .001f) // fits in the middle
     }
 }

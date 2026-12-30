@@ -9,5 +9,7 @@ Personal project (not ST work). Android only, no iPhone. See `README.md` for the
 - Colours (`Theme.kt`): yellow (`Tape`) only for sends and the main action of a screen, red (`Rec`) only while filming. No pink: the user dislikes it.
 - Python lives in `prototype/` and runs with `uv`. Run `uv run python -m pytest` after changing `sendcam/detector.py`.
 - `detector.py` and `ClimbDetector.kt` hold the same logic. Change both, then run `prototype/export_parity.py` and the unit tests, which compare them.
-- `ReplayTest` runs real recordings on the phone (`tools/push_replay.sh` first).
+- The user rejected marking holds: too much friction. Filming must need no setup, and the user is always the one climbing.
+- `ReplayTest` runs real recordings on the phone (`tools/push_replay.sh` first) and writes the poses it found. The phone finds slightly other poses than the PC, so check detector changes with `evaluate.py phone` too.
+- `AutoFilmTest` films a scripted climber with the real camera.
 - `MediaTest` (import and export) and `RecorderTest` (real camera) also run on the phone. `MediaTest` needs an original phone video in `files/media/original.mp4`.

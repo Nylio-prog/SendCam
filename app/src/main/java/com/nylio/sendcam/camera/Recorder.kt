@@ -370,7 +370,7 @@ class Recorder(
 
     private companion object {
         const val TAG = "Recorder"
-        const val BUFFER_US = 8_000_000L
+        const val BUFFER_US = 11_000_000L
     }
 }
 

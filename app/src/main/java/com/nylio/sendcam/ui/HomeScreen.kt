@@ -81,7 +81,7 @@ fun HomeScreen(sessions: List<Session>?, onOpen: (Long) -> Unit, onNew: () -> Un
                     Text("No sessions yet", style = MaterialTheme.typography.headlineSmall)
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "Start one at the gym: prop up your phone, mark the start and finish holds, and climb. Every try is filmed for you.",
+                        "Start one at the gym: prop up your phone and climb. Every try is filmed for you.",
                         color = Dust, style = MaterialTheme.typography.bodyLarge,
                     )
                 }

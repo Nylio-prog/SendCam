@@ -8,8 +8,12 @@ import com.google.mediapipe.tasks.core.Delegate
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.poselandmarker.PoseLandmarker
 
+interface PeopleFinder : AutoCloseable {
+    fun find(picture: Bitmap, timeMs: Long): List<Person>
+}
+
 /** Finds people in upright pictures. Not thread safe: create and use it on one thread. */
-class PoseFinder(context: Context, gpu: Boolean = true) : AutoCloseable {
+class PoseFinder(context: Context, gpu: Boolean = true) : PeopleFinder {
     private val landmarker = runCatching { create(context, if (gpu) Delegate.GPU else Delegate.CPU) }
         .getOrElse { create(context, Delegate.CPU) }
     private var lastMs = -1L
@@ -28,7 +32,7 @@ class PoseFinder(context: Context, gpu: Boolean = true) : AutoCloseable {
             .build(),
     )
 
-    fun find(picture: Bitmap, timeMs: Long): List<Person> {
+    override fun find(picture: Bitmap, timeMs: Long): List<Person> {
         lastMs = maxOf(timeMs, lastMs + 1) // must always increase
         val result = landmarker.detectForVideo(BitmapImageBuilder(picture).build(), lastMs)
         return result.landmarks().map { marks -> Person(marks.map { Pt(it.x(), it.y()) }) }

@@ -1,85 +1,52 @@
-import pytest
-
-from sendcam.detector import FEET, HANDS, HIPS, Config, Detector, Route, run
-
-ROUTE = Route(start=[(0.3, 0.6)], finish=[(0.6, 0.1)], mat_y=0.9)
+from sendcam.detector import FEET, run
 
 
-def person(hands, hip, feet):
-    p = [(*hip, 1.0)] * 33
-    for hand in HANDS:
-        for i in hand:
-            p[i] = (*hands, 1.0)
-    for i in FEET:
-        p[i] = (*feet, 1.0)
-    for i in HIPS:
-        p[i] = (*hip, 1.0)
+def person(hips, feet, hands, x=0.4, size=1.0):
+    """Torso of 0.1. feet: distance below the hips."""
+    p = [(x, hips, 1.0)] * 33
+    for i in (11, 12): p[i] = (x, hips - 0.1 * size, 1.0)
+    for i in range(15, 21): p[i] = (x, hands, 1.0)
+    for i in FEET: p[i] = (x, hips + feet * size, 1.0)
     return p
 
 
-READY = person((0.3, 0.6), (0.3, 0.75), (0.3, 0.95))
-ON_WALL = person((0.3, 0.6), (0.3, 0.7), (0.3, 0.85))
-MIDDLE = person((0.45, 0.35), (0.45, 0.5), (0.45, 0.65))
-TOP = person((0.6, 0.1), (0.6, 0.3), (0.6, 0.45))
-FALLEN = person((0.45, 0.6), (0.45, 0.7), (0.45, 0.95))
-PASSER_BY = person((0.8, 0.75), (0.8, 0.75), (0.8, 0.95))
+STANDING, PULLED_ON, MIDDLE = person(0.67, 0.16, 0.62), person(0.68, 0.05, 0.6), person(0.5, 0.1, 0.38)
+TOP, FALLEN = person(0.32, 0.12, 0.18), person(0.68, 0.16, 0.75, size=1.4)
+UP = (3, STANDING), (2, PULLED_ON), (3, MIDDLE)
 
 
 def play(*parts):
-    """parts: (seconds, [people]) at 10 frames per second."""
-    frames = [people for seconds, people in parts for _ in range(round(seconds * 10))]
-    return run(ROUTE, [i / 10 for i in range(len(frames))], frames)
+    """parts: (seconds, person or None) at 10 frames per second."""
+    frames = [[p] if p else [] for s, p in parts for _ in range(round(s * 10))]
+    return run([i / 10 for i in range(len(frames))], frames)
 
 
-def test_send():
-    (climb,) = play((3, [READY]), (2, [ON_WALL]), (5, [MIDDLE]), (3, [TOP]))
-    assert climb.start == pytest.approx(3)
-    assert climb.end == pytest.approx(10)
-    assert climb.result == "send"
+def test_send_ends_on_the_ground_and_knows_the_top():
+    (c,) = play(*UP, (2, TOP), (3, MIDDLE), (3, STANDING))
+    assert c.result == "send" and abs(c.start - 3) < 0.11 and abs(c.top_at - 8) < 0.01 and abs(c.end - 13) < 0.01
 
 
-def test_fall_is_an_attempt():
-    (climb,) = play((3, [READY]), (2, [ON_WALL]), (5, [MIDDLE]), (3, [FALLEN]))
-    assert climb.end == pytest.approx(10)
-    assert climb.result == "attempt"
-
-
-def test_holding_the_start_without_leaving_the_mat_does_not_start():
-    assert play((20, [READY])) == []
-
-
-def test_someone_walking_past_does_not_start():
-    assert play((20, [PASSER_BY])) == []
-
-
-def test_passer_by_does_not_end_the_climb():
-    (climb,) = play((1, [READY]), (2, [ON_WALL]), (5, [PASSER_BY, MIDDLE]), (3, [PASSER_BY, TOP]))
-    assert climb.result == "send"
-
-
-def test_climber_hidden_by_passer_by_keeps_recording():
-    (climb,) = play((1, [READY]), (2, [ON_WALL]), (1, [MIDDLE]), (8, [PASSER_BY]), (2, [MIDDLE]), (3, [TOP]))
-    assert climb.result == "send"
-
-
-def test_gives_up_when_the_climber_is_gone():
-    (climb,) = play((1, [READY]), (2, [ON_WALL]), (1, [MIDDLE]), (20, []))
-    assert climb.result == "lost"
-
-
-def test_several_attempts_in_one_session():
-    one = [(3, [READY]), (2, [ON_WALL]), (3, [MIDDLE]), (3, [FALLEN])]
-    climbs = play(*one, *one, (3, [READY]), (2, [ON_WALL]), (3, [MIDDLE]), (3, [TOP]))
+def test_several_tries():
+    climbs = play(*UP, (2, FALLEN), *UP, (2, FALLEN), *UP, (2, TOP), (2, FALLEN))
     assert [c.result for c in climbs] == ["attempt", "attempt", "send"]
 
 
-def test_clip_adds_seconds_before_and_after():
-    d = Detector(ROUTE, Config(pre_roll=5, post_roll=3))
-    (climb,) = play((10, [READY]), (2, [ON_WALL]), (3, [MIDDLE]), (3, [TOP]))
-    assert d.clip(climb) == pytest.approx((5, 18))
+def test_touching_the_top_is_no_send():
+    assert play(*UP, (0.3, TOP), (2, FALLEN))[0].result == "attempt"
 
 
-def test_fall_out_of_frame_ends_when_last_seen():
-    (climb,) = play((1, [READY]), (2, [ON_WALL]), (1, [MIDDLE]), (5, []))
-    assert climb.end == pytest.approx(3.9)
-    assert climb.result == "lost"
+def test_standing_does_not_start():
+    assert play((20, STANDING)) == []
+
+
+def test_walking_to_the_wall_does_not_start():
+    walk = [(0.1, person(0.67, 0.16, 0.7, size=1.5 - i / 40)) for i in range(21)]
+    assert play((2, walk[0][1]), *walk, (5, STANDING)) == []
+
+
+def test_hidden_climber_keeps_filming():
+    assert [c.result for c in play(*UP, (6, None), (1, MIDDLE), (2, TOP), (2, FALLEN))] == ["send"]
+
+
+def test_someone_else_on_the_wall_does_not_start():
+    assert play((10, MIDDLE), (5, TOP), (5, MIDDLE)) == []

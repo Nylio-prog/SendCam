@@ -1,6 +1,6 @@
 {
-  "01": {"start": [[0.20, 0.50]], "finish": [[0.87, 0.07]], "mat_y": 0.905, "true_start": 1.4, "true_finish": 37.2},
-  "02": {"start": [[0.38, 0.63]], "finish": [[0.49, 0.05]], "mat_y": 0.90, "true_start": 4.0, "true_finish": 36.8},
-  "03": {"start": [[0.475, 0.80], [0.61, 0.825]], "finish": [[0.25, 0.05]], "mat_y": 0.985, "true_start": 1.4, "true_finish": 29.8},
-  "04": {"start": [[0.46, 0.64]], "finish": [[0.47, 0.09]], "mat_y": 0.96, "true_start": 1.0, "true_finish": null}
+  "01": {"true_start": 1.4, "true_finish": 37.2},
+  "02": {"true_start": 4.0, "true_finish": 36.8},
+  "03": {"true_start": 1.4, "true_finish": 29.8},
+  "04": {"true_start": 1.0, "true_finish": null}
 }

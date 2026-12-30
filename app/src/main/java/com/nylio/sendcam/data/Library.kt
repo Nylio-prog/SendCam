@@ -100,8 +100,8 @@ class Library private constructor(context: Context) {
     fun addClip(
         sessionId: Long, file: File, takenAt: Long, durationMs: Long, trimStartMs: Long, trimEndMs: Long,
         isSend: Boolean, unsure: Boolean = false, imported: Boolean = false, cropCenter: Float = 0.5f,
-    ) {
-        db.writableDatabase.insert(
+    ): Long {
+        val id = db.writableDatabase.insert(
             "clip", null,
             ContentValues().apply {
                 put("session_id", sessionId); put("file", file.name); put("taken_at", takenAt)
@@ -110,6 +110,7 @@ class Library private constructor(context: Context) {
             },
         )
         reload()
+        return id
     }
 
     private fun edit(ids: Collection<Long>, change: ContentValues.() -> Unit) = scope.launch {
@@ -189,11 +190,14 @@ fun sessionFor(takenAt: Long, sessions: List<Session>): Session? =
 /** Height of a 4:5 crop in a 9:16 picture. */
 const val CROP_HEIGHT = (9f / 16f) / (4f / 5f)
 
-/** Where to put the 4:5 crop so that it holds the climb from above the finish hold to the feet on the mat. */
-fun cropCenterFor(finishY: Float, matY: Float): Float {
-    val top = finishY - 0.07f
-    val bottom = matY + 0.04f
-    return min(1 - CROP_HEIGHT / 2, max(CROP_HEIGHT / 2, (top + bottom) / 2))
+/** Where to put the 4:5 crop: in the middle, unless the highest point of the hands or the ground would be cut. */
+fun cropCenterFor(handsY: Float, groundY: Float): Float {
+    val top = handsY - 0.07f
+    val bottom = groundY + 0.04f
+    val center = when {
+        bottom - top > CROP_HEIGHT -> (top + bottom) / 2
+        top < 0.5f - CROP_HEIGHT / 2 -> top + CROP_HEIGHT / 2
+        else -> max(0.5f, bottom - CROP_HEIGHT / 2)
+    }
+    return min(1 - CROP_HEIGHT / 2, max(CROP_HEIGHT / 2, center))
 }
-
-fun fitsCrop(finishY: Float, matY: Float) = (matY + 0.01f) - (finishY - 0.03f) <= CROP_HEIGHT

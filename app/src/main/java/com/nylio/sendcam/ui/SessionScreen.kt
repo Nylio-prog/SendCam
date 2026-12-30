@@ -122,7 +122,7 @@ fun SessionScreen(
             if (clips.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
                     Text(
-                        if (page == 0) "No sends yet. When both hands stay on the finish hold, the climb lands here." else "No attempts yet. Falls and climbs the app wasn't sure about land here.",
+                        if (page == 0) "No sends yet. Climbs where both hands reach the top of the picture land here." else "No attempts yet. Falls and climbs the app wasn't sure about land here. Hold one down to move it to your sends.",
                         color = Dust, style = MaterialTheme.typography.bodyLarge,
                     )
                 }

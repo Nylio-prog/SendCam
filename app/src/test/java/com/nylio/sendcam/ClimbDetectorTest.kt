@@ -6,7 +6,6 @@ import com.nylio.sendcam.detect.Event
 import com.nylio.sendcam.detect.Person
 import com.nylio.sendcam.detect.Pt
 import com.nylio.sendcam.detect.Result
-import com.nylio.sendcam.detect.Route
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -22,43 +21,51 @@ private fun run(d: ClimbDetector, frames: Sequence<Pair<Double, List<Person>>>):
 }
 
 class ClimbDetectorTest {
-    private val route = Route(listOf(Pt(.3f, .6f)), listOf(Pt(.6f, .1f)), .9f)
+    /** feet: distance below the hips. */
+    private fun person(x: Float, hips: Float, feet: Float, hands: Float, torso: Float = .1f) = Person(
+        List(33) { Pt(x, when (it) { 11, 12 -> hips - torso; in 15..20 -> hands; in 25..32 -> hips + feet; else -> hips }) },
+    )
+    private val standing = person(.4f, .67f, .16f, .62f)
+    private val pulledOn = person(.4f, .68f, .05f, .6f)
+    private val middle = person(.45f, .5f, .1f, .38f)
+    private val top = person(.5f, .32f, .12f, .18f)
+    private val fallen = person(.5f, .68f, .22f, .75f, .14f) // lands closer to the phone
 
-    private fun person(hands: Pt, hip: Pt, feet: Pt) = Person(List(33) { if (it in 15..20) hands else if (it in 27..32) feet else hip })
-    private val ready = person(Pt(.3f, .6f), Pt(.3f, .75f), Pt(.3f, .95f))
-    private val onWall = person(Pt(.3f, .6f), Pt(.3f, .7f), Pt(.3f, .85f))
-    private val middle = person(Pt(.45f, .35f), Pt(.45f, .5f), Pt(.45f, .65f))
-    private val top = person(Pt(.6f, .1f), Pt(.6f, .3f), Pt(.6f, .45f))
-    private val fallen = person(Pt(.45f, .6f), Pt(.45f, .7f), Pt(.45f, .95f))
-    private val passerBy = person(Pt(.8f, .75f), Pt(.8f, .75f), Pt(.8f, .95f))
-
-    private fun play(vararg parts: Pair<Int, List<Person>>): List<Climb> {
-        val frames = parts.flatMap { (s, people) -> List(s * 10) { people } }
-        return run(ClimbDetector(route), frames.asSequence().mapIndexed { i, p -> i / 10.0 to p })
+    private fun play(vararg parts: Pair<Double, Person?>): List<Climb> {
+        val frames = parts.flatMap { (s, p) -> List((s * 10).toInt()) { listOfNotNull(p) } }
+        return run(ClimbDetector(), frames.asSequence().mapIndexed { i, p -> i / 10.0 to p })
     }
 
+    private val up = arrayOf(3.0 to standing, 2.0 to pulledOn, 3.0 to middle)
+
     @Test fun send() {
-        val c = play(3 to listOf(ready), 2 to listOf(onWall), 5 to listOf(middle), 3 to listOf(top)).single()
-        assertEquals(3.0, c.start, .01)
-        assertEquals(10.0, c.end, .01)
+        val c = play(*up, 2.0 to top, 3.0 to middle, 3.0 to standing).single() // climbs down after the top
+        assertEquals(3.0, c.start, .11)
+        assertEquals(8.0, c.topAt, .01)
+        assertEquals(13.0, c.end, .01)
         assertEquals(Result.SEND, c.result)
     }
 
     @Test fun severalTries() {
-        val one = arrayOf(3 to listOf(ready), 2 to listOf(onWall), 3 to listOf(middle), 3 to listOf(fallen))
-        val c = play(*one, *one, 3 to listOf(ready), 2 to listOf(onWall), 3 to listOf(middle), 3 to listOf(top))
+        val c = play(*up, 2.0 to fallen, *up, 2.0 to fallen, *up, 2.0 to top, 2.0 to fallen)
         assertEquals(listOf(Result.ATTEMPT, Result.ATTEMPT, Result.SEND), c.map { it.result })
+        assertEquals(listOf(3.0, 13.0, 23.0), c.map { Math.round(it.start).toDouble() })
     }
 
-    @Test fun waitingAndPassersByDoNotStart() {
-        assertTrue(play(20 to listOf(ready)).isEmpty())
-        assertTrue(play(20 to listOf(passerBy)).isEmpty())
+    @Test fun touchingTheTopIsNoSend() = assertEquals(Result.ATTEMPT, play(*up, 0.3 to top, 2.0 to fallen).single().result)
+
+    @Test fun standingAndWalkingDoNotStart() {
+        assertTrue(play(20.0 to standing).isEmpty())
+        // walks from the phone to the wall: gets smaller, the feet rise in the picture but the hips hardly do
+        val walk = (0..20).map { i -> 0.1 to Person(List(33) { k -> val s = 1.5f - .5f * i / 20; Pt(.4f, when (k) { 11, 12 -> .67f - .1f * s; in 15..20 -> .7f; in 25..32 -> .67f + .16f * s; else -> .67f }) }) }
+        assertTrue(play(2.0 to walk.first().second, *walk.toTypedArray(), 5.0 to standing).isEmpty())
     }
 
     @Test fun hiddenClimberKeepsFilming() {
-        val c = play(1 to listOf(ready), 2 to listOf(onWall), 1 to listOf(middle), 6 to listOf(passerBy), 2 to listOf(middle), 3 to listOf(top))
-        assertEquals(Result.SEND, c.single().result)
+        assertEquals(Result.SEND, play(*up, 6.0 to null, 1.0 to middle, 2.0 to top, 2.0 to fallen).single().result)
     }
+
+    @Test fun someoneElseOnTheWallDoesNotStart() = assertTrue(play(10.0 to middle, 5.0 to top, 5.0 to middle).isEmpty())
 
     /** Same results as the Python prototype on real recordings. The files are local, see prototype/export_parity.py. */
     @Test fun sameAsPrototype() {
@@ -66,15 +73,13 @@ class ClimbDetectorTest {
         assumeTrue("no recordings", files.isNotEmpty())
         for (f in files) {
             val lines = f.readLines()
-            val r = lines[0].split(",").map { it.toFloat() }
-            val rt = Route(r.subList(4, r.size).chunked(2).map { Pt(it[0], it[1]) }, listOf(Pt(r[0], r[1])), r[2])
-            val want = lines[1].split(";").filter { it.isNotBlank() }
-            val frames = lines.drop(2).groupBy { it.substringBefore(",") }.map { (t, rows) ->
+            val want = lines[0].split(";").filter { it.isNotBlank() }
+            val frames = lines.drop(1).groupBy { it.substringBefore(",") }.map { (t, rows) ->
                 t.toDouble() to rows.mapNotNull { row ->
                     row.split(",").drop(1).takeIf { it.size == 66 }?.map { it.toFloat() }?.chunked(2)?.let { p -> Person(p.map { Pt(it[0], it[1]) }) }
                 }
             }
-            val got = run(ClimbDetector(rt, r[3]), frames.asSequence()).map { "%.1f %.1f %s".format(java.util.Locale.ROOT, it.start, it.end, it.result) }
+            val got = run(ClimbDetector(), frames.asSequence()).map { "%.1f %.1f %s %.2f".format(java.util.Locale.ROOT, it.start, it.end, it.result, it.topY) }
             assertEquals(f.name, want, got)
         }
     }
