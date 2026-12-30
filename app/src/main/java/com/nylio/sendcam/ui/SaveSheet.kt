@@ -56,7 +56,7 @@ fun SaveSheet(clips: List<Clip>, onClose: () -> Unit) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 20.dp).navigationBarsPadding(), Arrangement.spacedBy(14.dp)) {
             if (done < work.size) {
                 Text("Saving ${done + 1} of ${work.size}", style = MaterialTheme.typography.headlineSmall)
-                LinearProgressIndicator({ done.toFloat() / work.size }, Modifier.fillMaxWidth(), color = Hold, trackColor = Seam)
+                LinearProgressIndicator({ done.toFloat() / work.size }, Modifier.fillMaxWidth(), color = Tape, trackColor = Seam)
                 Text("Each climb is trimmed and cropped to 4:5. Keep the app open.", color = Dust)
             } else {
                 if (saved.isNotEmpty()) {

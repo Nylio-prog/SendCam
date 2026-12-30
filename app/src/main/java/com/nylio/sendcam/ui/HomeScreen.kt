@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -34,11 +35,14 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import com.nylio.sendcam.R
 import com.nylio.sendcam.data.Clip
 import com.nylio.sendcam.data.Session
 import com.nylio.sendcam.data.loadThumb
@@ -72,7 +76,7 @@ fun HomeScreen(sessions: List<Session>?, onOpen: (Long) -> Unit, onNew: () -> Un
             when {
                 sessions == null -> Unit
                 sessions.isEmpty() -> Column(Modifier.align(Alignment.Center).padding(32.dp)) {
-                    ChalkTally(4)
+                    Image(painterResource(R.drawable.ic_logo), null, Modifier.size(112.dp).clip(RoundedCornerShape(30.dp)).background(Tape).scale(1.5f)) // icons have a wide margin
                     Spacer(Modifier.height(16.dp))
                     Text("No sessions yet", style = MaterialTheme.typography.headlineSmall)
                     Spacer(Modifier.height(8.dp))
@@ -130,7 +134,7 @@ private fun SessionRow(session: Session, onClick: () -> Unit) {
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    count(session.sends.size, "send"), color = if (session.sends.isEmpty()) Dust else Hold,
+                    count(session.sends.size, "send"), color = if (session.sends.isEmpty()) Dust else Tape,
                     style = MaterialTheme.typography.titleMedium,
                 )
                 if (session.attempts.isNotEmpty()) {

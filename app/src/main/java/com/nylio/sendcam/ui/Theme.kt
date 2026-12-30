@@ -28,13 +28,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nylio.sendcam.R
 
-val Wall = Color(0xFF17121F) // the gym wall with the lights off
-val Panel = Color(0xFF261E32)
-val Seam = Color(0xFF43374F)
-val Chalk = Color(0xFFF4F0F8)
-val Dust = Color(0xFFB5AAC4)
-val Hold = Color(0xFFFF5CA0) // only for sends and the main action of a screen
-val OnHold = Color(0xFF2B0616)
+val Wall = Color(0xFF101A22) // the gym at night. Also in themes.xml, with Tape, Rec and Chalk
+val Panel = Color(0xFF1D2B36)
+val Seam = Color(0xFF384C5B)
+val Chalk = Color(0xFFF5F3EC)
+val Dust = Color(0xFFA9B7C2)
+val Tape = Color(0xFFFFC629) // route tape: only for sends and the main action of a screen
+val OnTape = Color(0xFF1B1503)
+val Rec = Color(0xFFFF5A4D) // only while filming
 
 @OptIn(ExperimentalTextApi::class)
 private fun face(weight: Int, width: Float = 100f) = FontFamily(
@@ -67,7 +68,7 @@ private val type = Typography(
 @Composable
 fun SendCamTheme(content: @Composable () -> Unit) = MaterialTheme(
     colorScheme = darkColorScheme(
-        primary = Hold, onPrimary = OnHold, secondary = Dust, onSecondary = Wall,
+        primary = Tape, onPrimary = OnTape, secondary = Dust, onSecondary = Wall,
         secondaryContainer = Seam, onSecondaryContainer = Chalk,
         background = Wall, onBackground = Chalk, surface = Wall, onSurface = Chalk, onSurfaceVariant = Dust,
         surfaceVariant = Panel, surfaceContainer = Panel, surfaceContainerHigh = Panel, surfaceContainerLow = Panel,

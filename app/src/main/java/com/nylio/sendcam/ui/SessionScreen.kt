@@ -109,7 +109,7 @@ fun SessionScreen(
         Spacer(Modifier.height(12.dp))
         TabRow(
             pager.currentPage, containerColor = Wall, contentColor = Chalk,
-            indicator = { TabRowDefaults.SecondaryIndicator(Modifier.tabIndicatorOffset(it[pager.currentPage]), 3.dp, if (onSends) Hold else Chalk) },
+            indicator = { TabRowDefaults.SecondaryIndicator(Modifier.tabIndicatorOffset(it[pager.currentPage]), 3.dp, if (onSends) Tape else Chalk) },
         ) {
             listOf("Sends" to session.sends.size, "Attempts" to session.attempts.size).forEachIndexed { i, (name, n) ->
                 Tab(pager.currentPage == i, { picked = emptySet(); scope.launch { pager.animateScrollToPage(i) } }, unselectedContentColor = Dust) {

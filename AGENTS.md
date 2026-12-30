@@ -6,7 +6,7 @@ Personal project (not ST work). Android only, no iPhone. See `README.md` for the
 - The repo is **public**: never commit videos, frames, poses or anything else from `data/`, and no personal details.
 - App: Kotlin and Compose in `app/`. Build with JDK 17: `JAVA_HOME="C:\Program Files (x86)\Android\openjdk\jdk-17.0.14"`. AGP 8.7.3 and compileSdk 35 on purpose: that SDK is installed on this PC.
 - Install the **release** build on the phone. It holds real sessions: only update it with `adb install -r`, never uninstall it or clear its data. The debug build is a separate app (`com.nylio.sendcam.dev`, "SendCam test") that shows over the lock screen, for tests.
-- Colour: pink (`Hold`) only for sends and the main action of a screen.
+- Colours (`Theme.kt`): yellow (`Tape`) only for sends and the main action of a screen, red (`Rec`) only while filming. No pink: the user dislikes it.
 - Python lives in `prototype/` and runs with `uv`. Run `uv run python -m pytest` after changing `sendcam/detector.py`.
 - `detector.py` and `ClimbDetector.kt` hold the same logic. Change both, then run `prototype/export_parity.py` and the unit tests, which compare them.
 - `ReplayTest` runs real recordings on the phone (`tools/push_replay.sh` first).

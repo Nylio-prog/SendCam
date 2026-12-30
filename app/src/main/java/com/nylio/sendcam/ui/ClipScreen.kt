@@ -108,7 +108,7 @@ fun ClipScreen(clip: Clip, sessions: List<Session>, library: Library, onBack: ()
     Column(Modifier.fillMaxSize().background(Wall).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-            Text(if (clip.isSend) "Send" else "Attempt", color = if (clip.isSend) Hold else Chalk, style = MaterialTheme.typography.titleMedium)
+            Text(if (clip.isSend) "Send" else "Attempt", color = if (clip.isSend) Tape else Chalk, style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.weight(1f))
             Box {
                 IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "More") }

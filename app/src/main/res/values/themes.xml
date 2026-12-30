@@ -1,6 +1,8 @@
 <resources>
-    <color name="wall">#17121F</color>
-    <color name="hold">#FF5CA0</color>
+    <color name="wall">#101A22</color>
+    <color name="tape">#FFC629</color>
+    <color name="rec">#FF5A4D</color>
+    <color name="chalk">#F5F3EC</color>
     <style name="Theme.SendCam" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/wall</item>
         <item name="android:statusBarColor">@android:color/transparent</item>

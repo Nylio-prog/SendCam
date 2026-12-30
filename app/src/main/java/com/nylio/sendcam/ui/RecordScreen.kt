@@ -32,7 +32,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -201,9 +203,10 @@ private fun Live(
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).background(Wall.copy(.8f), RoundedCornerShape(24.dp))) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onBack) { Icon(Icons.Filled.Close, "Stop and go back") }
+                if (state.filming) Box(Modifier.padding(end = 10.dp).size(14.dp).background(Rec, CircleShape))
                 Text(
                     title, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, maxLines = 1,
-                    color = if (state.filming || note == Result.SEND) Hold else Chalk, style = MaterialTheme.typography.headlineSmall,
+                    color = if (state.filming) Rec else if (note == Result.SEND) Tape else Chalk, style = MaterialTheme.typography.headlineSmall,
                 )
                 if (!state.filming && state.widest < 0.95f) TextButton({ onZoom(if (zoom < 1f) 1f else state.widest) }) {
                     Text(if (zoom < 1f) "Wide" else "1×", color = Chalk)
@@ -300,7 +303,7 @@ private fun DrawScope.drawRoute(start: Pt?, finish: Pt?, mat: Float?) {
         drawCircle(color, 26.dp.toPx(), c, style = Stroke(4.dp.toPx()))
     }
     start?.let { ring(it, Chalk) }
-    finish?.let { ring(it, Hold) }
+    finish?.let { ring(it, Tape) }
     mat?.let {
         val y = it * size.height
         val dash = PathEffect.dashPathEffect(floatArrayOf(14.dp.toPx(), 9.dp.toPx()))
