@@ -4,6 +4,7 @@ import com.nylio.sendcam.data.CROP_HEIGHT
 import com.nylio.sendcam.data.Session
 import com.nylio.sendcam.data.cropCenterFor
 import com.nylio.sendcam.data.fitsCrop
+import com.nylio.sendcam.data.moveDays
 import com.nylio.sendcam.data.parseVideoDate
 import com.nylio.sendcam.data.sessionFor
 import org.junit.Assert.assertEquals
@@ -11,6 +12,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 
@@ -23,6 +25,12 @@ class LibraryTest {
         assertEquals(1L, sessionFor(at(28, 9), sessions)?.id) // same day, other time
         assertEquals(3L, sessionFor(at(31, 1), sessions)?.id) // past midnight
         assertNull(sessionFor(at(25, 12), sessions))
+    }
+
+    @Test fun anotherDayKeepsTheTime() {
+        val day = LocalDate.of(2026, 12, 30)
+        assertEquals(at(27, 13), moveDays(at(30, 13), day, LocalDate.of(2026, 12, 27)))
+        assertEquals(at(28, 1), moveDays(at(31, 1), day, LocalDate.of(2026, 12, 27))) // filmed past midnight
     }
 
     @Test fun videoDates() {

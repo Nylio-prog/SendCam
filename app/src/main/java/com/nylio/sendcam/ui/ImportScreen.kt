@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -50,18 +49,23 @@ import com.nylio.sendcam.data.Session
 import com.nylio.sendcam.data.VideoInfo
 import com.nylio.sendcam.data.dateOf
 import com.nylio.sendcam.data.importVideo
+import com.nylio.sendcam.data.moveDays
 import com.nylio.sendcam.data.readVideo
 import com.nylio.sendcam.data.sessionFor
 import kotlinx.coroutines.launch
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 private val dateTime = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.ENGLISH)
 
-/** session: the chosen one, or null for a new session on the day of the video. */
-private data class Entry(val video: VideoInfo, val session: Long?, val isSend: Boolean)
+/** takenAt: when it was filmed, corrected by the user or not. session: null for a new session on that day. */
+private data class Entry(val video: VideoInfo, val takenAt: Long, val session: Long?, val isSend: Boolean)
+
+/** The videos that go into the same session. */
+private data class Group(val session: Long?, val day: LocalDate)
 
 @Composable
 fun ImportScreen(uris: List<Uri>, sessions: List<Session>, library: Library, onDone: (Long?) -> Unit) {
@@ -71,28 +75,38 @@ fun ImportScreen(uris: List<Uri>, sessions: List<Session>, library: Library, onD
     var reading by remember { mutableStateOf(true) }
     var working by remember { mutableStateOf<String?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
-    var choosing by remember { mutableStateOf<Int?>(null) }
+    var choosing by remember { mutableStateOf<Int?>(null) } // the video for which a session is chosen
+    var dating by remember { mutableStateOf<List<Int>?>(null) } // the videos for which a day is chosen
+
+    fun groupOf(e: Entry) = Group(e.session, sessions.find { it.id == e.session }?.date ?: dateOf(e.takenAt))
+
+    /** Into the session of that day, or a new one if there is none. */
+    fun setDay(videos: List<Int>, day: LocalDate) {
+        val from = groupOf(entries[videos.first()]).day
+        val session = sessions.find { it.date == day }?.id
+        videos.forEach { entries[it] = entries[it].copy(takenAt = moveDays(entries[it].takenAt, from, day), session = session) }
+    }
     LaunchedEffect(Unit) {
         val videos = uris.mapNotNull { readVideo(context, it) }.sortedBy { it.takenAt }
-        entries += videos.map { Entry(it, sessionFor(it.takenAt, sessions)?.id, false) }
+        entries += videos.map { Entry(it, it.takenAt, sessionFor(it.takenAt, sessions)?.id, false) }
         val unreadable = uris.size - videos.size
         if (unreadable > 0) problem = "${count(unreadable, "video")} could not be read."
         reading = false
     }
 
     fun run() = scope.launch {
-        val created = mutableMapOf<java.time.LocalDate, Long>() // videos of the same day share a new session
+        val created = mutableMapOf<LocalDate, Long>() // videos of the same day share a new session
         var last: Long? = null
         val failed = mutableListOf<Entry>()
         entries.toList().forEachIndexed { i, e ->
             working = "Importing ${i + 1} of ${entries.size}"
+            val id = e.session ?: created.getOrPut(dateOf(e.takenAt)) { library.newSession(e.takenAt) }
             try {
-                val id = e.session ?: created.getOrPut(dateOf(e.video.takenAt)) { library.newSession(e.video.takenAt) }
-                importVideo(context, e.video, id, e.isSend)
+                importVideo(context, e.video.copy(takenAt = e.takenAt), id, e.isSend)
                 last = id
             } catch (x: Exception) {
                 Log.e("Import", "copy", x)
-                failed += e
+                failed += e.copy(session = id)
             }
         }
         working = null
@@ -105,31 +119,21 @@ fun ImportScreen(uris: List<Uri>, sessions: List<Session>, library: Library, onD
     Column(Modifier.fillMaxSize().background(Wall).statusBarsPadding()) {
         IconButton({ onDone(null) }, Modifier.padding(4.dp)) { Icon(Icons.Filled.Close, "Cancel import") }
         Text("Import ${count(uris.size, "video")}", Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.headlineLarge)
-        Text("Sorted into sessions by the date they were filmed.", Modifier.padding(horizontal = 20.dp, vertical = 6.dp), color = Dust)
+        Text("Sorted by the day they were filmed. Wrong day? Change it here.", Modifier.padding(horizontal = 20.dp, vertical = 6.dp), color = Dust)
         problem?.let { Text(it, Modifier.padding(horizontal = 20.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.error) }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            itemsIndexed(entries) { i, e ->
-                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    Box(Modifier.width(72.dp).height(128.dp).clip(RoundedCornerShape(8.dp)).background(Panel)) {
-                        e.video.thumb?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
-                    }
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            if (e.video.dateKnown) Instant.ofEpochMilli(e.video.takenAt).atZone(ZoneId.systemDefault()).format(dateTime) else "No date in this video",
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                        val target = sessions.find { it.id == e.session }
-                        Text(
-                            if (target != null) "Into ${target.date.format(longDate)}" else "Into a new session, ${dateOf(e.video.takenAt).format(longDate)}",
-                            color = Dust,
-                        )
-                        TextButton({ choosing = i }, contentPadding = PaddingValues(0.dp)) { Text("Change session", color = Chalk) }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(e.isSend, { entries[i] = e.copy(isSend = true) }, { Text("Send") })
-                            FilterChip(!e.isSend, { entries[i] = e.copy(isSend = false) }, { Text("Attempt") })
+            val groups = entries.indices.groupBy { groupOf(entries[it]) }.toSortedMap(compareBy({ it.day }, { it.session ?: Long.MAX_VALUE }))
+            groups.forEach { (group, videos) ->
+                item(key = "$group") {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(dayName(group.day), style = MaterialTheme.typography.headlineSmall)
+                            Text((if (group.session == null) "New session" else "Added to your session") + ", ${count(videos.size, "video")}", color = Dust)
                         }
+                        TextButton({ dating = videos }, enabled = working == null) { Text("Change day") }
                     }
                 }
+                items(videos, key = { "${entries[it].video.uri} $it" }) { i -> VideoRow(entries[i], working == null, { choosing = i }) { entries[i] = entries[i].copy(isSend = it) } }
             }
         }
         MainButton(
@@ -139,22 +143,52 @@ fun ImportScreen(uris: List<Uri>, sessions: List<Session>, library: Library, onD
         ) { problem = null; run() }
     }
     choosing?.let { i ->
-        SessionPicker(sessions, { choosing = null }, "New session on the day it was filmed", { entries[i] = entries[i].copy(session = null); choosing = null }) {
-            entries[i] = entries[i].copy(session = it); choosing = null
+        val filmed = entries[i].video.takenAt
+        SessionPicker(
+            sessions, { choosing = null },
+            listOf(
+                "Another day" to { choosing = null; dating = listOf(i) },
+                "New session, ${dayName(dateOf(filmed))}" to { entries[i] = entries[i].copy(takenAt = filmed, session = null); choosing = null },
+            ),
+        ) { id ->
+            val from = groupOf(entries[i]).day
+            entries[i] = entries[i].copy(takenAt = moveDays(entries[i].takenAt, from, sessions.first { it.id == id }.date), session = id)
+            choosing = null
         }
+    }
+    dating?.let { videos ->
+        DayPicker(groupOf(entries[videos.first()]).day, { dating = null }) { setDay(videos, it); dating = null }
     }
 }
 
 @Composable
-fun SessionPicker(sessions: List<Session>, onClose: () -> Unit, newLabel: String? = null, onNew: () -> Unit = {}, onPick: (Long) -> Unit) = AlertDialog(
+private fun VideoRow(e: Entry, enabled: Boolean, onMove: () -> Unit, onSend: (Boolean) -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+    Box(Modifier.width(72.dp).height(128.dp).clip(RoundedCornerShape(8.dp)).background(Panel)) {
+        e.video.thumb?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+    }
+    Column(Modifier.weight(1f)) {
+        Text(
+            if (e.video.dateKnown) "Filmed " + Instant.ofEpochMilli(e.video.takenAt).atZone(ZoneId.systemDefault()).format(dateTime) else "No date in this video. Check the day above.",
+            color = Dust, style = MaterialTheme.typography.bodyMedium,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(e.isSend, { onSend(true) }, { Text("Send") }, enabled = enabled)
+            FilterChip(!e.isSend, { onSend(false) }, { Text("Attempt") }, enabled = enabled)
+        }
+        TextButton(onMove, enabled = enabled, contentPadding = PaddingValues(0.dp)) { Text("Move to another session", color = Chalk) }
+    }
+}
+
+@Composable
+fun SessionPicker(sessions: List<Session>, onClose: () -> Unit, others: List<Pair<String, () -> Unit>> = emptyList(), onPick: (Long) -> Unit) = AlertDialog(
     onClose, title = { Text("Choose a session") },
     text = {
         LazyColumn {
-            if (newLabel != null) item { Text(newLabel, Modifier.fillMaxWidth().clickable(onClick = onNew).padding(vertical = 14.dp), color = Chalk) }
-            if (sessions.isEmpty() && newLabel == null) item { Text("There is no other session yet.") }
+            items(others) { (label, action) -> Text(label, Modifier.fillMaxWidth().clickable(onClick = action).padding(vertical = 14.dp), color = Chalk) }
+            if (sessions.isEmpty() && others.isEmpty()) item { Text("There is no other session yet.") }
             items(sessions) {
                 Text(
-                    "${it.date.format(longDate)}, ${count(it.clips.size, "clip")}",
+                    "${dayName(it.date)}, ${count(it.clips.size, "clip")}",
                     Modifier.fillMaxWidth().clickable { onPick(it.id) }.padding(vertical = 14.dp), color = Chalk,
                 )
             }

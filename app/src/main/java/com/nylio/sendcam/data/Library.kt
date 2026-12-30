@@ -15,6 +15,7 @@ import java.io.File
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 import kotlin.math.max
 import kotlin.math.min
 
@@ -44,6 +45,10 @@ data class Session(val id: Long, val startedAt: Long, val clips: List<Clip>) {
 }
 
 fun dateOf(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
+
+/** The same time of day, as many days later or earlier as from one day to the other. */
+fun moveDays(ms: Long, from: LocalDate, to: LocalDate): Long =
+    Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).plusDays(ChronoUnit.DAYS.between(from, to)).toInstant().toEpochMilli()
 
 /** All sessions and clips. Clips are files in the app's own storage, described in a small database. */
 class Library private constructor(context: Context) {
@@ -118,6 +123,22 @@ class Library private constructor(context: Context) {
     fun setCut(id: Long, startMs: Long, endMs: Long, cropCenter: Float) = edit(listOf(id)) {
         put("trim_start", startMs); put("trim_end", endMs); put("crop_center", cropCenter); put("unsure", false)
         putNull("saved_uri")
+    }
+
+    /** Moves the session and its clips to another day. */
+    fun setDay(session: Session, day: LocalDate) = scope.launch {
+        fun set(table: String, column: String, id: Long, ms: Long) = db.writableDatabase.update(
+            table, ContentValues().apply { put(column, moveDays(ms, session.date, day)) }, "id=?", arrayOf("$id"),
+        )
+        db.writableDatabase.beginTransaction()
+        try {
+            set("session", "started_at", session.id, session.startedAt)
+            session.clips.forEach { set("clip", "taken_at", it.id, it.takenAt) }
+            db.writableDatabase.setTransactionSuccessful()
+        } finally {
+            db.writableDatabase.endTransaction()
+        }
+        reload()
     }
 
     fun deleteClips(clips: Collection<Clip>) = scope.launch {

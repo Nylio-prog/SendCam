@@ -29,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
@@ -60,10 +61,6 @@ import com.nylio.sendcam.data.Clip
 import com.nylio.sendcam.data.Library
 import com.nylio.sendcam.data.Session
 import kotlinx.coroutines.launch
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-
-val longDate: DateTimeFormatter = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)
 
 fun seconds(ms: Long) = "%d:%02d".format((ms + 500) / 60_000, (ms + 500) / 1000 % 60)
 
@@ -77,6 +74,7 @@ fun SessionScreen(
     var picked by remember { mutableStateOf(emptySet<Long>()) }
     var menu by remember { mutableStateOf(false) }
     var confirm by rememberSaveable { mutableStateOf<String?>(null) }
+    var changingDay by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf<List<Clip>?>(null) }
     val pick = rememberVideoPicker(onImport)
     val pickedClips = session.clips.filter { it.id in picked }
@@ -104,7 +102,10 @@ fun SessionScreen(
                 TextButton({ confirm = "clips" }) { Text("Delete", color = Dust) }
             }
         }
-        Text(session.date.format(longDate), Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.headlineLarge)
+        Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(dayName(session.date), Modifier.weight(1f), style = MaterialTheme.typography.headlineLarge)
+            IconButton({ changingDay = true }) { Icon(Icons.Filled.Edit, "Change day", tint = Dust) }
+        }
         Spacer(Modifier.height(12.dp))
         TabRow(
             pager.currentPage, containerColor = Wall, contentColor = Chalk,
@@ -165,6 +166,7 @@ fun SessionScreen(
         }
     }
 
+    if (changingDay) DayPicker(session.date, { changingDay = false }) { library.setDay(session, it); changingDay = false }
     saving?.let { SaveSheet(it) { saving = null; picked = emptySet() } }
     confirm?.let { what ->
         val all = what == "session"

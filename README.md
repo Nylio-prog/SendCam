@@ -9,7 +9,7 @@ An Android app that films your boulder attempts by itself. Prop up the phone, ta
 - **The marks follow the wall.** Use the phone while you rest and prop it up again: the app recognises the wall and moves the marks.
 - **Safe to leave.** When another app is opened, the clip being filmed is saved and the camera is freed. It continues when you come back.
 - **Instagram.** Films in 9:16, shows the 4:5 area, warns when the route does not fit it, and saves trimmed 4:5 copies to the album *SendCam*.
-- **Import** videos: they go to the session of the day they were filmed.
+- **Import** videos: they go to the session of the day they were filmed. The day can be changed, before the import and later.
 
 Everything runs on the phone. Nothing is uploaded.
 

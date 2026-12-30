@@ -15,14 +15,15 @@ android {
         applicationId = "com.nylio.sendcam"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += "arm64-v8a" }
     }
     buildTypes {
+        debug { applicationIdSuffix = ".dev" } // its own app and storage, so tests never touch real sessions
         release {
-            // Personal app: signed with the local debug key, so it installs over a debug build.
+            // Personal app: signed with the local debug key.
             signingConfig = signingConfigs.getByName("debug")
         }
     }
@@ -62,6 +63,10 @@ dependencies {
     implementation("com.google.mediapipe:tasks-vision:0.10.20")
     implementation("org.opencv:opencv:4.10.0")
     testImplementation("junit:junit:4.13.2")
-    androidTestImplementation("androidx.test:runner:1.6.2")
-    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
+    androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0") // older ones fail on Android 17
+    androidTestImplementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    androidTestImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
 }
