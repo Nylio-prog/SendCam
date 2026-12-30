@@ -1,0 +1,15 @@
+# Videos and anything derived from them stay local (people are recognisable)
+data/
+# Downloaded pose models
+models/
+.venv/
+__pycache__/
+.pytest_cache/
+# Android
+.gradle/
+build/
+local.properties
+*.apk
+*.aab
+*.jks
+*.keystore

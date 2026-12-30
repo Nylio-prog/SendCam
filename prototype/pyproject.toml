@@ -1,0 +1,15 @@
+[project]
+name = "sendcam-prototype"
+version = "0.1.0"
+description = "Detects the start and end of a climb in a fixed-camera video"
+requires-python = ">=3.12,<3.14"
+dependencies = ["mediapipe>=0.10.21", "opencv-python-headless", "numpy"]
+
+[dependency-groups]
+dev = ["pytest"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
