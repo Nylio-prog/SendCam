@@ -46,7 +46,7 @@ class RecordController(
     private val createFinder: () -> PeopleFinder = { PoseFinder(context) },
 ) {
     private val library = Library.get(context)
-    private val recorder = Recorder(context, ::onPicture) { message -> _state.update { it.copy(error = message) } }
+    private val recorder = Recorder(context, ::onPicture, library.rewindMinutes.value) { message -> _state.update { it.copy(error = message) } }
     private val _state = MutableStateFlow(RecordState())
     val state: StateFlow<RecordState> = _state
     private var released = false

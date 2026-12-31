@@ -5,7 +5,7 @@ An Android app that films your boulder attempts by itself. Prop up the phone and
 ## What it does
 
 - **Films by itself**, with nothing to set up. Clips are trimmed to 1.5 seconds before the climb, a few seconds after the top of a send, and 1.5 seconds after a fall. The file keeps up to 6 seconds before the climb, so the trim can be corrected.
-- **Nothing is lost if the app misses a climb.** The last 2 minutes are always kept. *Missed a climb?* freezes them and saves them as a send or an attempt, to be trimmed by hand. This also works for a while after the phone was locked or another app was opened.
+- **Nothing is lost if the app misses a climb.** The last 2 minutes are always kept (1 to 5 in the settings). *Missed a climb?* freezes them and saves them as a send or an attempt, to be trimmed by hand. This also works for a while after the phone was locked or another app was opened.
 - **Zoom with chalky hands:** tap one big button for wide or 1×, hold it and slide sideways for anything up to 3×.
 - **Guesses sends:** both hands near the top of the picture. After each climb, one tap corrects a wrong guess.
 - **Sessions by date**, each with a tab for sends and one for attempts. Clips can be moved, trimmed again or deleted.
@@ -20,7 +20,7 @@ Everything runs on the phone. Nothing is uploaded, clips are kept in the app's o
 
 ## How it works
 
-1. The camera is encoded all the time, but only the last 11 seconds are kept in memory ([`Recorder.kt`](app/src/main/java/com/nylio/sendcam/camera/Recorder.kt)). The last 2 minutes go round in a temporary file of 256 MB ([`Rewind.kt`](app/src/main/java/com/nylio/sendcam/camera/Rewind.kt)), which is deleted 10 minutes after the camera stops, or at the next start of the app.
+1. The camera is encoded all the time, but only the last 11 seconds are kept in memory ([`Recorder.kt`](app/src/main/java/com/nylio/sendcam/camera/Recorder.kt)). The last 2 minutes go round in a temporary file of 128 MB per minute ([`Rewind.kt`](app/src/main/java/com/nylio/sendcam/camera/Rewind.kt)), which is deleted 10 minutes after the camera stops, or at the next start of the app.
 2. MediaPipe Pose finds shoulders, hands, hips and feet 10 times per second.
 3. **Ground:** before each climb you stand still on straight legs in front of the wall. That shows where the ground is ([`ClimbDetector.kt`](app/src/main/java/com/nylio/sendcam/detect/ClimbDetector.kt)).
 4. **Start:** the feet leave that level. **End:** they are back on it. If the hips never rose, or the hands never went up, it was only walking and the clip is dropped.

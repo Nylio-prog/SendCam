@@ -53,6 +53,20 @@ class RewindTest {
         assertArrayEquals(content(2999, 7), rewind.read(last.last()))
     }
 
+    @Test fun lengthCanBeChosen() {
+        val rewind = Rewind(file, 10_000_000, 60 * SECOND)
+        rewind.film(0, 3000)
+        assertEquals(60_000.0, rewind.lengthMs().toDouble(), 600.0)
+        val gb = 1024L * 1024 * 1024
+        assertEquals(5, Rewind.fitting(5, 20 * gb))
+        assertEquals("less if the phone is rather full", 3, Rewind.fitting(5, gb))
+        assertNull(Rewind.fitting(5, gb / 2))
+        val first = Rewind.open(app, 2)
+        assertTrue("the same while the setting stays", first === Rewind.open(app, 2))
+        assertFalse(first === Rewind.open(app, 3))
+        assertEquals("one file at a time", 1, app.cacheDir.list()!!.count { it.startsWith("rewind") })
+    }
+
     @Test fun goesRoundWithoutMixingUpParts() {
         val sizes = Random(1).let { r -> List(5000) { 20 + r.nextInt(900) } }
         val rewind = Rewind(file, 60_000)
@@ -121,7 +135,7 @@ class RewindTest {
 
     @Test fun missedClimbBecomesAClip() {
         assertNull("nothing filmed yet", Rewind(file, 1000).saveTo(File(folder.root, "none.mp4")))
-        val rewind = Rewind.open(app)!!
+        val rewind = Rewind.open(app, 2)!!
         val format = MediaFormat.createVideoFormat("video/hevc", 1920, 1080).apply { setByteBuffer("csd-0", ByteBuffer.wrap(byteArrayOf(1, 2, 3))) }
         rewind.setVideoFormat(format)
         rewind.film(0, 300, wallMs = System.currentTimeMillis() - 30_000)
@@ -134,7 +148,7 @@ class RewindTest {
         assertEquals("another setup can't be mixed in", 0L, rewind.lengthMs())
         Rewind.rest()
         Rewind.tidy(app)
-        assertNotNull("still in use, so it is not tidied away", Rewind.open(app))
+        assertNotNull("still in use, so it is not tidied away", Rewind.open(app, 2))
         assertTrue(File(app.cacheDir, "rewind.bin").exists())
         RecordController(app, 1).run { assertNull("no camera yet", rewindMs()); rescue(true); assertFalse(state.value.rescuing) }
     }

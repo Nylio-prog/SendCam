@@ -33,6 +33,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.nylio.sendcam.camera.Rewind
 import com.nylio.sendcam.data.Library
 import com.nylio.sendcam.data.NO_COPY
 
@@ -43,6 +44,8 @@ fun SettingsScreen(library: Library, onBack: () -> Unit) {
     val old = sessions.orEmpty().sumOf { s -> s.attempts.count { it.timeLeft() <= 0 } }
     val albums by library.albums.collectAsState()
     var choosing by rememberSaveable { mutableStateOf<Copies?>(null) }
+    val minutes by library.rewindMinutes.collectAsState()
+    var choosingMinutes by rememberSaveable { mutableStateOf(false) }
     val waiting = sessions.orEmpty().sumOf { s -> s.clips.count { it.copyPending != NO_COPY } }
     var confirm by rememberSaveable { mutableStateOf(false) }
 
@@ -72,6 +75,13 @@ fun SettingsScreen(library: Library, onBack: () -> Unit) {
             else "Copies of attempts in your gallery are not deleted, so they still take up space.",
             Modifier.padding(horizontal = 20.dp), color = Dust,
         )
+        Column(
+            Modifier.fillMaxWidth().padding(top = 14.dp).clickable(onClickLabel = "Choose") { choosingMinutes = true }.padding(horizontal = 20.dp, vertical = 14.dp),
+            Arrangement.spacedBy(4.dp),
+        ) {
+            Text("Missed climbs", style = MaterialTheme.typography.titleMedium)
+            Text("The camera keeps the ${lastMinutes(minutes)}, in case it misses a climb. Uses ${minutes * Rewind.MB_PER_MINUTE} MB while it is on.", color = Dust)
+        }
         Text("Gallery albums", Modifier.padding(start = 20.dp, top = 36.dp, bottom = 4.dp), style = MaterialTheme.typography.headlineSmall)
         Text(
             "New climbs are also copied to your gallery, where Google Photos or Drive can back them up. Choose an album for each kind, or turn copying off.",
@@ -92,6 +102,19 @@ fun SettingsScreen(library: Library, onBack: () -> Unit) {
             Modifier.padding(horizontal = 20.dp), color = Dust,
         )
     }
+    if (choosingMinutes) AlertDialog(
+        { choosingMinutes = false },
+        title = { Text("Missed climbs") },
+        text = {
+            Column {
+                Text("How much can be saved with \"Missed a climb?\"", Modifier.padding(bottom = 8.dp))
+                Rewind.MINUTES.forEach { n ->
+                    Choice("${count(n, "minute")}, ${n * Rewind.MB_PER_MINUTE} MB", n == minutes) { library.setRewindMinutes(n); choosingMinutes = false }
+                }
+            }
+        },
+        confirmButton = { TextButton({ choosingMinutes = false }) { Text("Cancel", color = Chalk) } },
+    )
     choosing?.let { kind -> AlbumDialog(kind, kind.album(albums), { choosing = null }) { library.setAlbums(kind.with(albums, it)); choosing = null } }
     if (confirm) AlertDialog(
         { confirm = false },

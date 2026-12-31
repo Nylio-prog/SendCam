@@ -62,7 +62,7 @@ class FilmingScreenTest {
             Box(Modifier.align(Alignment.Center).fillMaxWidth().aspectRatio(9f / 16).background(Color(0xFF4A5660)))
             Box(Modifier.align(Alignment.Center).fillMaxWidth().aspectRatio(4f / 5).background(Color(0xFF6B7B86)))
             Live(state, zoom, {}, { zoom = it }, { corrected = it }, {}, { missed = true }, { trimmed = it })
-            if (missed) MissedSheet(rewindMs, { missed = false }) { rescued = it; missed = false }
+            if (missed) MissedSheet(rewindMs, 2, { missed = false }) { rescued = it; missed = false }
         } }
     }
 

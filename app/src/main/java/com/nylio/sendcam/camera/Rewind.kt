@@ -13,7 +13,7 @@ import java.io.RandomAccessFile
  * fixed size, because they would be too much for the memory. Kept when the camera stops, so that a locked phone
  * or a visit to another app loses nothing; the time in between is left out.
  */
-class Rewind(private val file: File, private val capacity: Long) : AutoCloseable {
+class Rewind(private val file: File, private val capacity: Long, private val lengthUs: Long = 2 * MINUTE_US) : AutoCloseable {
     /** timeUs runs on without gaps. wallMs is the real time it was filmed. */
     class Part internal constructor(internal val at: Long, val size: Int, val timeUs: Long, val wallMs: Long, val key: Boolean, val video: Boolean) {
         internal var gone = false
@@ -78,8 +78,8 @@ class Rewind(private val file: File, private val capacity: Long) : AutoCloseable
         }
     }
 
-    /** The last [lengthUs], from the picture that a video can begin with. */
-    @Synchronized fun last(lengthUs: Long = LENGTH_US): List<Part> {
+    /** The last minutes, from the picture that a video can begin with. */
+    @Synchronized fun last(): List<Part> {
         val end = parts.lastOrNull()?.timeUs ?: return emptyList()
         val all = parts.toList()
         val first = all.indexOfFirst { it.video && it.key && it.timeUs >= end - lengthUs }
@@ -109,26 +109,35 @@ class Rewind(private val file: File, private val capacity: Long) : AutoCloseable
     }
 
     companion object {
-        const val LENGTH_US = 120_000_000L
+        /** What the user can choose from. */
+        val MINUTES = listOf(1, 2, 3, 5)
+        const val DEFAULT_MINUTES = 2
+        const val MB_PER_MINUTE = 128 // at 15 Mbit/s a minute is 113 MB
+        private const val MINUTE_US = 60_000_000L
         private const val FRAME_US = 33_333L
         private const val TOO_OLD_MS = 10 * 60_000L
-        private const val CAPACITY = 256L * 1024 * 1024 // 2 minutes at 15 Mbit/s are 225 MB
         private const val SPARE = 500L * 1024 * 1024 // left free for the clips themselves
 
         private val main by lazy { Handler(Looper.getMainLooper()) }
         private var instance: Rewind? = null
+        private var asked = 0 // minutes
         private val forget = Runnable { synchronized(this) { instance?.close(); instance = null } }
 
         private fun file(context: Context) = File(context.cacheDir, "rewind.bin")
 
+        /** The most minutes that fit, up to the wanted ones. Null if the phone is too full for any. */
+        internal fun fitting(wanted: Int, freeBytes: Long) = MINUTES.lastOrNull { it <= wanted && bytes(it) + SPARE < freeBytes }
+
+        private fun bytes(minutes: Int) = minutes * MB_PER_MINUTE * 1024L * 1024
+
         /** For the camera. Null if the phone is too full. */
-        fun open(context: Context): Rewind? = synchronized(this) {
+        fun open(context: Context, minutes: Int): Rewind? = synchronized(this) {
             main.removeCallbacks(forget)
-            instance?.takeIf { !it.broken } ?: runCatching {
+            instance?.takeIf { !it.broken && asked == minutes } ?: runCatching {
                 instance?.close()
                 file(context).delete()
-                if (context.cacheDir.usableSpace > CAPACITY + SPARE) Rewind(file(context), CAPACITY) else null
-            }.getOrNull().also { instance = it }
+                fitting(minutes, context.cacheDir.usableSpace)?.let { Rewind(file(context), bytes(it), it * MINUTE_US) }
+            }.getOrNull().also { instance = it; asked = minutes }
         }
 
         /** The camera stopped. What was filmed is kept for a while, then its space is given back. */

@@ -45,6 +45,7 @@ class Recorded(val file: File, val startUs: Long, val endUs: Long)
 class Recorder(
     private val context: Context,
     private val onPicture: (picture: Bitmap, timeUs: Long) -> Unit, // about 10 per second, on the analysis thread
+    private val rewindMinutes: Int = Rewind.DEFAULT_MINUTES,
     private val onError: (String) -> Unit,
 ) {
     private val cameraThread = HandlerThread("camera").apply { start() }
@@ -92,7 +93,7 @@ class Recorder(
             sensorRotation = info[CameraCharacteristics.SENSOR_ORIENTATION] ?: 90
             if (Build.VERSION.SDK_INT >= 30) info[CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE]?.let { zoomRange = it }
 
-            rewind = Rewind.open(context)?.also { it.rotation = sensorRotation; it.resume() }
+            rewind = Rewind.open(context, rewindMinutes)?.also { it.rotation = sensorRotation; it.resume() }
             startEncoder()
             if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                 audio = AudioLoop().also { it.start() }

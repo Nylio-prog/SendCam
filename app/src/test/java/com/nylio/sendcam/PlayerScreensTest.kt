@@ -26,6 +26,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
@@ -55,6 +56,9 @@ import java.io.File
 class PlayerScreensTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val app = RuntimeEnvironment.getApplication()
+
+    /** The library as the next start of the app finds it. Waits for it, or it would still be loading in the next test. */
+    private fun restarted() = Library(app).also { while (it.sessions.value == null) Thread.sleep(5) }
 
     private fun show(content: @Composable () -> Unit) = rule.setContent { SendCamTheme { Surface { content() } } }
 
@@ -163,12 +167,23 @@ class PlayerScreensTest {
         assertTrue(library.sessions.value!!.single().clips.single().muted)
     }
 
+    @Test fun minutesCanBeChosen() {
+        val library = Library(app)
+        show { SettingsScreen(library) {} }
+        rule.onNodeWithText("The camera keeps the last 2 minutes", substring = true).assertExists()
+        rule.onNodeWithText("Missed climbs").performClick()
+        rule.onNodeWithText("2 minutes, 256 MB").assertIsSelected()
+        rule.onNodeWithText("5 minutes, 640 MB").performClick()
+        rule.onNodeWithText("The camera keeps the last 5 minutes", substring = true).assertExists()
+        assertEquals("after a restart", 5, restarted().rewindMinutes.value)
+    }
+
     @Test fun albumsCanBeChosen() {
         val library = Library(app)
         show { SettingsScreen(library) {} }
         assertEquals(3, rule.onAllNodesWithText("SendCam").fetchSemanticsNodes().size)
         picture("albums")
-        rule.onNodeWithText("Attempts").performClick()
+        rule.onNodeWithText("Attempts").performScrollTo().performClick()
         rule.onNode(hasText("SendCam") and isSelectable()).assertIsSelected()
         rule.onNodeWithText("Another album").assertExists()
         rule.onNodeWithText("Don't copy").performClick()

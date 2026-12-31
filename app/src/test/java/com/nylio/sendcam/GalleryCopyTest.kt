@@ -74,6 +74,9 @@ class GalleryCopyTest {
         session = library.newSession()
     }
 
+    /** The library as the next start of the app finds it. Waits for it, or it would still be loading in the next test. */
+    private fun restarted() = Library(app).also { while (it.sessions.value == null) Thread.sleep(5) }
+
     private fun add(name: String, send: Boolean, imported: Boolean = false): Long {
         File(library.folder, "$name.mp4").writeText("video")
         return library.addClip(session, File(library.folder, "$name.mp4"), now, 9000, 0, 9000, send, imported = imported)
@@ -97,7 +100,7 @@ class GalleryCopyTest {
 
     @Test fun notCopyingIsRemembered() {
         library.setAlbums(Albums(null, null))
-        assertEquals(Albums(null, null), Library(app).albums.value) // after a restart
+        assertEquals(Albums(null, null), restarted().albums.value) // after a restart
         add("top", true); add("fall", false)
         runBlocking { library.copyLater().join() }
         assertNull(app.getSystemService(JobScheduler::class.java).getPendingJob(2))
@@ -120,7 +123,7 @@ class GalleryCopyTest {
         assertEquals(listOf("DCIM/Climbing"), albums)
         assertNotNull(clip(top).copyUri)
         listOf(before, fall, imported).forEach { assertNull(clip(it).copyUri) }
-        assertEquals("DCIM/Climbing", Library(app).albums.value.sends)
+        assertEquals("DCIM/Climbing", restarted().albums.value.sends)
     }
 
     @Test fun eachKindHasItsAlbum() {

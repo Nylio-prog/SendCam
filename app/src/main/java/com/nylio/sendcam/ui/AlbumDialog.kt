@@ -43,6 +43,16 @@ fun albumName(folder: String) = folder.substringAfterLast('/')
 fun videoFolder(documentId: String): String? = documentId.removePrefix("primary:").trimEnd('/')
     .takeIf { documentId.startsWith("primary:") && it.substringBefore('/') in listOf("DCIM", "Movies", "Pictures") }
 
+/** One line of a dialog where one thing is chosen. */
+@Composable
+fun Choice(text: String, chosen: Boolean, onChoose: () -> Unit) = Row(
+    Modifier.fillMaxWidth().heightIn(min = 52.dp).selectable(chosen, role = Role.RadioButton, onClick = onChoose),
+    Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+) {
+    RadioButton(chosen, null, colors = RadioButtonDefaults.colors(selectedColor = Chalk, unselectedColor = Dust))
+    Text(text, color = Chalk)
+}
+
 @Composable
 fun AlbumDialog(kind: Copies, current: String?, onClose: () -> Unit, onChoose: (String?) -> Unit) {
     var refused by remember { mutableStateOf(false) }
@@ -62,13 +72,7 @@ fun AlbumDialog(kind: Copies, current: String?, onClose: () -> Unit, onChoose: (
         text = {
             Column {
                 options.forEach { folder ->
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 52.dp).selectable(folder == current, role = Role.RadioButton) { onChoose(folder) },
-                        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
-                    ) {
-                        RadioButton(folder == current, null, colors = RadioButtonDefaults.colors(selectedColor = Chalk, unselectedColor = Dust))
-                        Text(folder?.let(::albumName) ?: "Don't copy", color = Chalk)
-                    }
+                    Choice(folder?.let(::albumName) ?: "Don't copy", folder == current) { onChoose(folder) }
                 }
                 if (refused) Text("Choose a folder inside Movies, Pictures or DCIM.", Modifier.padding(top = 8.dp), color = Chalk)
             }

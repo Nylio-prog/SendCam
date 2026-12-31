@@ -69,6 +69,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nylio.sendcam.camera.RecordController
 import com.nylio.sendcam.camera.RecordState
 import com.nylio.sendcam.data.CROP_HEIGHT
+import com.nylio.sendcam.data.Library
 import com.nylio.sendcam.detect.Person
 import kotlinx.coroutines.delay
 
@@ -153,7 +154,7 @@ private fun Camera(sessionId: Long, onTrim: (Long) -> Unit, onBack: () -> Unit) 
             controller.holdRewind(true)
             onDispose { controller.holdRewind(false) }
         }
-        MissedSheet(remember { controller.rewindMs() }, { missed = false }) { controller.rescue(it); missed = false }
+        MissedSheet(remember { controller.rewindMs() }, Library.get(context).rewindMinutes.value, { missed = false }) { controller.rescue(it); missed = false }
     }
 }
 
@@ -206,13 +207,21 @@ internal fun Live(
     }
 }
 
+fun lastMinutes(n: Int) = if (n == 1) "last minute" else "last $n minutes"
+
+/** "last 2 minutes", or "last 0:48" while there is less. */
+private fun lastTime(ms: Long): String {
+    val minutes = ((ms + 5_000) / 60_000).toInt()
+    return if (minutes > 0 && ms - minutes * 60_000L < 5_000) lastMinutes(minutes) else "last ${seconds(ms)}"
+}
+
 /** For a climb that was not filmed, or not from the start. rewindMs is null if the phone is too full to keep the last minutes. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MissedSheet(rewindMs: Long?, onClose: () -> Unit, onSave: (Boolean) -> Unit) = ModalBottomSheet(onClose, containerColor = Panel) {
+fun MissedSheet(rewindMs: Long?, minutes: Int, onClose: () -> Unit, onSave: (Boolean) -> Unit) = ModalBottomSheet(onClose, containerColor = Panel) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 20.dp).navigationBarsPadding(), Arrangement.spacedBy(14.dp)) {
         if (rewindMs != null && rewindMs >= 2000) {
-            Text(if (rewindMs > 115_000) "Save the last 2 minutes?" else "Save the last ${seconds(rewindMs)}?", style = MaterialTheme.typography.headlineSmall)
+            Text("Save the ${lastTime(rewindMs)}?", style = MaterialTheme.typography.headlineSmall)
             Text("For a climb that wasn't filmed, or not from the start. Trim it now or later.", color = Dust)
             MainButton("It was a send", Modifier.fillMaxWidth()) { onSave(true) }
             Button(
@@ -222,8 +231,8 @@ fun MissedSheet(rewindMs: Long?, onClose: () -> Unit, onSave: (Boolean) -> Unit)
         } else {
             Text("Nothing to save", style = MaterialTheme.typography.headlineSmall)
             Text(
-                if (rewindMs == null) "Your phone is too full to keep the last 2 minutes. Free up 1 GB and open the camera again."
-                else "The camera has only just started. From now on, the last 2 minutes are kept.",
+                if (rewindMs == null) "Your phone is too full to keep the ${lastMinutes(minutes)}. Free up 1 GB and open the camera again."
+                else "The camera has only just started. From now on, the ${lastMinutes(minutes)} ${if (minutes == 1) "is" else "are"} kept.",
                 color = Dust,
             )
         }

@@ -6,6 +6,7 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.util.Log
+import com.nylio.sendcam.camera.Rewind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -104,6 +105,16 @@ class Library internal constructor(context: Context) {
 
     /** Where clips are copied to in the gallery. */
     val albums: StateFlow<Albums> = _albums
+
+    private val _rewindMinutes = MutableStateFlow(settings.getInt(REWIND, Rewind.DEFAULT_MINUTES))
+
+    /** How much is kept for climbs that the app missed. */
+    val rewindMinutes: StateFlow<Int> = _rewindMinutes
+
+    fun setRewindMinutes(minutes: Int) {
+        settings.edit().putInt(REWIND, minutes).apply()
+        _rewindMinutes.value = minutes
+    }
 
     /** The camera is in use. Copies wait, so that they never slow down filming. */
     val filming = MutableStateFlow(false)
@@ -349,6 +360,7 @@ class Library internal constructor(context: Context) {
 
     companion object {
         private const val DELETE_ATTEMPTS = "delete_attempts"
+        private const val REWIND = "rewind_minutes"
         private const val SENDS = "album_sends"
         private const val ATTEMPTS = "album_attempts"
         private const val INSTAGRAM = "album_instagram"
