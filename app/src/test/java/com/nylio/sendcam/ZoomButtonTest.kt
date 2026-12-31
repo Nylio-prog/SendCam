@@ -1,0 +1,114 @@
+package com.nylio.sendcam
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.TouchInjectionScope
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import com.nylio.sendcam.camera.RecordState
+import com.nylio.sendcam.camera.Saved
+import com.nylio.sendcam.ui.Live
+import com.nylio.sendcam.ui.SendCamTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** Tap and hold on the zoom button, on the real filming screen without a camera. Pictures go to app/build/screens. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h891dp-xxhdpi")
+class ZoomButtonTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private var zoom by mutableFloatStateOf(1f)
+    private var state by mutableStateOf(RecordState(widest = .6f, closest = 30f, saved = Saved(1, false)))
+
+    @Before fun show() = rule.setContent {
+        SendCamTheme { Box(Modifier.fillMaxSize().background(Color(0xFF6B7B86))) { Live(state, zoom, {}, { zoom = it }, {}, {}) } }
+    }
+
+    private fun touch(what: TouchInjectionScope.() -> Unit) {
+        rule.onNodeWithContentDescription("Zoom").performTouchInput(what)
+        rule.waitForIdle()
+    }
+
+    private fun picture(name: String) {
+        val file = File("build/screens/$name.png").apply { parentFile!!.mkdirs() }
+        val view = rule.activity.window.decorView
+        val shot = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        rule.runOnUiThread { view.draw(Canvas(shot)) }
+        file.outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun tapSwitchesBetweenWideAndOne() {
+        fun tap(ms: Long) = touch { down(center); advanceEventTime(ms); up() }
+        picture("zoom_button")
+        tap(60); assertEquals(.6f, zoom, .001f)
+        tap(60); assertEquals(1f, zoom, .001f)
+        tap(400); assertEquals("a slow press is a tap too", .6f, zoom, .001f)
+        zoom = 1.7f; rule.waitForIdle()
+        tap(60); assertEquals(1f, zoom, .001f)
+        tap(1500); assertEquals("held without sliding", 1f, zoom, .001f)
+    }
+
+    @Test fun holdAndSlideChoosesFinely() {
+        touch { down(center); advanceEventTime(400); moveBy(Offset(30.dp.toPx(), 0f)) }
+        assertEquals(1.24f, zoom, .02f)
+        touch { moveBy(Offset(30.dp.toPx(), 0f)) }
+        assertEquals(1.55f, zoom, .02f)
+        picture("zoom_slide")
+        touch { moveBy(Offset(-60.dp.toPx(), 0f)) }
+        assertEquals("rests at 1×", 1f, zoom, 0f)
+        touch { moveBy(Offset(-35.dp.toPx(), 0f)) }
+        assertTrue("between wide and 1×: $zoom", zoom in .7f.. .85f)
+        val chosen = zoom
+        touch { up() }
+        assertEquals("letting go keeps it", chosen, zoom, 0f)
+        touch { down(center); advanceEventTime(400); moveBy(Offset(400.dp.toPx(), 0f)); up() }
+        assertEquals("never closer than 3×", 3f, zoom, .01f)
+        touch { down(center); advanceEventTime(400); moveBy(Offset(-600.dp.toPx(), 0f)); up() }
+        assertEquals(.6f, zoom, .001f)
+    }
+
+    @Test fun slidingAtOnceWorksToo() {
+        touch { down(center); repeat(8) { advanceEventTime(16); moveBy(Offset(10.dp.toPx(), 0f)) }; up() }
+        assertTrue("$zoom", zoom > 1.5f)
+    }
+
+    @Test fun hiddenWhileAClimbIsFilmed() {
+        fun shown() = rule.onAllNodesWithContentDescription("Zoom").fetchSemanticsNodes().size
+        fun set(new: RecordState) {
+            rule.mainClock.autoAdvance = false // the time counts while filming
+            rule.runOnUiThread { state = new; Snapshot.sendApplyNotifications() }
+            rule.waitForIdle()
+            rule.mainClock.advanceTimeBy(200)
+        }
+        assertEquals(1, shown())
+        set(state.copy(filming = true))
+        assertEquals(0, shown())
+        set(state.copy(byHand = true))
+        assertEquals(1, shown())
+    }
+}

@@ -5,6 +5,7 @@ An Android app that films your boulder attempts by itself. Prop up the phone and
 ## What it does
 
 - **Films by itself**, with nothing to set up. Clips are trimmed to 1.5 seconds before the climb, a few seconds after the top of a send, and 1.5 seconds after a fall. The file keeps up to 6 seconds before the climb, so the trim can be corrected.
+- **Zoom with chalky hands:** tap one big button for wide or 1×, hold it and slide sideways for anything up to 3×.
 - **Guesses sends:** both hands near the top of the picture. After each climb, one tap corrects a wrong guess.
 - **Sessions by date**, each with a tab for sends and one for attempts. Clips can be moved, trimmed again or deleted.
 - **Saves space, if you want.** Everything is kept by default. A setting deletes the videos of attempts after 24 hours; the session keeps their number, and sends are never deleted. Copies in the gallery stay.

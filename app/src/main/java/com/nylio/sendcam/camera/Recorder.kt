@@ -78,6 +78,7 @@ class Recorder(
 
     @SuppressLint("MissingPermission") // the record screen asks first
     fun start(preview: Surface, zoom: Float) {
+        wantedZoom = zoom
         if (running) return
         running = true
         try {
@@ -100,7 +101,7 @@ class Recorder(
                 override fun onOpened(device: CameraDevice) {
                     if (!running) return device.close()
                     camera = device
-                    openSession(device, preview, zoom)
+                    openSession(device, preview)
                 }
 
                 override fun onDisconnected(device: CameraDevice) {
@@ -119,7 +120,7 @@ class Recorder(
         }
     }
 
-    private fun openSession(device: CameraDevice, preview: Surface, zoom: Float) {
+    private fun openSession(device: CameraDevice, preview: Surface) {
         val targets = listOf(preview, encoderSurface!!, reader!!.surface)
         val callback = object : CameraCaptureSession.StateCallback() {
             override fun onConfigured(s: CameraCaptureSession) {
@@ -131,7 +132,7 @@ class Recorder(
                     set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, Range(30, 30))
                     set(CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE, CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF)
                 }
-                applyZoom(zoom)
+                applyZoom.run()
             }
 
             override fun onConfigureFailed(s: CameraCaptureSession) = onError("This phone's camera refused the settings.")
@@ -149,11 +150,17 @@ class Recorder(
         }
     }
 
-    fun setZoom(zoom: Float) { cameraHandler.post { applyZoom(zoom) } }
+    @Volatile private var wantedZoom = 1f
 
-    private fun applyZoom(zoom: Float) {
-        val r = request ?: return
-        if (Build.VERSION.SDK_INT >= 30) r.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoomRange.clamp(zoom))
+    fun setZoom(zoom: Float) {
+        wantedZoom = zoom
+        cameraHandler.removeCallbacks(applyZoom) // a sliding finger asks faster than the camera answers
+        cameraHandler.post(applyZoom)
+    }
+
+    private val applyZoom = Runnable {
+        val r = request ?: return@Runnable
+        if (Build.VERSION.SDK_INT >= 30) r.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoomRange.clamp(wantedZoom))
         runCatching { session?.setRepeatingRequest(r.build(), null, cameraHandler) }.onFailure { Log.w(TAG, "zoom", it) }
     }
 

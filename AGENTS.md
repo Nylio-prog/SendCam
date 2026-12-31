@@ -12,7 +12,8 @@ Personal project (not ST work). Android only, no iPhone. See `README.md` for the
 - The user rejected marking holds: too much friction. Filming must need no setup, and the user is always the one climbing.
 - "Delete attempts after 24 hours" must stay off by default. The 24 hours count from when a clip was added or moved to the attempts (`attempt_since`), not from the day it was filmed: imported videos are often older. Changing the database needs a new version in `Library.Db.onUpgrade` and a test: the phone holds real sessions.
 - Copies to the gallery (`GalleryCopyJob`, `updateCopy`) are on by default, for sends and attempts, as the user asked. They never run while the camera is on. A copy the user removed from the gallery is not made again. `GalleryCopyTest` covers the rules with a fake gallery; the export itself only runs on a phone (`MediaTest`).
-- `OldAttemptsTest`, `PlayerScreensTest` and `OldAttemptsScreensTest` run storage and screens on the PC with Robolectric, and draw the screens to `app/build/screens`.
+- Changing the zoom starts a new `ClimbDetector`, because the ground moves in the picture. The zoom is hidden while a climb is filmed by itself. No visible slider: the user has chalk on their hands.
+- `OldAttemptsTest`, `PlayerScreensTest`, `ZoomButtonTest` and `OldAttemptsScreensTest` run storage and screens on the PC with Robolectric, and draw the screens to `app/build/screens`.
 - `ReplayTest` runs real recordings on the phone (`tools/push_replay.sh` first) and writes the poses it found. The phone finds slightly other poses than the PC, so check detector changes with `evaluate.py phone` too.
 - `AutoFilmTest` films a scripted climber with the real camera.
 - `MediaTest` (import and export) and `RecorderTest` (real camera) also run on the phone. `MediaTest` needs an original phone video in `files/media/original.mp4`.

@@ -144,7 +144,7 @@ private fun Camera(sessionId: Long, onBack: () -> Unit) {
 }
 
 @Composable
-private fun Live(
+internal fun Live(
     state: RecordState, zoom: Float, onBack: () -> Unit, onZoom: (Float) -> Unit, onCorrect: (Boolean) -> Unit, onByHand: () -> Unit,
 ) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -167,13 +167,14 @@ private fun Live(
                     title, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, maxLines = 1,
                     color = if (state.filming) Rec else if (saved?.isSend == true) Tape else Chalk, style = MaterialTheme.typography.headlineSmall,
                 )
-                if (!state.filming && state.widest < 0.95f) TextButton({ onZoom(if (zoom < 1f) 1f else state.widest) }) {
-                    Text(if (zoom < 1f) "Wide" else "1×", color = Chalk)
-                }
             }
             if (detail != null) Text(detail, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), color = Dust, style = MaterialTheme.typography.bodyMedium)
         }
         Spacer(Modifier.weight(1f))
+        // Not while a climb is filmed by itself: the ground must stay where it is in the picture
+        if ((!state.filming || state.byHand) && state.closest > state.widest) {
+            ZoomButton(zoom, state.widest, minOf(state.closest, CLOSEST_ZOOM), onZoom)
+        }
         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
             if (state.byHand) MainButton("Stop filming", Modifier.weight(1f), onClick = onByHand)
             else if (!state.filming) {

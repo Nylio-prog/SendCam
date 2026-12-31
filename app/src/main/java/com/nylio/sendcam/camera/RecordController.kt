@@ -33,7 +33,8 @@ data class RecordState(
     val byHand: Boolean = false,
     val filmingSinceMs: Long = 0,
     val saved: Saved? = null,
-    val widest: Float = 1f, // smallest zoom of this phone
+    val widest: Float = 1f, // smallest and largest zoom of this phone
+    val closest: Float = 1f,
     val error: String? = null,
 )
 
@@ -58,10 +59,19 @@ class RecordController(
         library.filming.value = true
         _state.update { it.copy(error = null) }
         recorder.start(surface, zoom)
-        _state.update { it.copy(widest = recorder.zoomRange.lower) }
+        _state.update { it.copy(widest = recorder.zoomRange.lower, closest = recorder.zoomRange.upper) }
     }
 
-    fun setZoom(zoom: Float) = recorder.setZoom(zoom)
+    fun setZoom(zoom: Float) {
+        recorder.setZoom(zoom)
+        recorder.analysisHandler.post {
+            // The ground is somewhere else in the picture now, so it is learned again
+            if (!_state.value.filming && detector != null) {
+                detector = ClimbDetector()
+                _state.update { it.copy(ready = false) }
+            }
+        }
+    }
 
     /** The app is left or the screen closes: save what was filmed and free the camera. */
     fun pause() {
