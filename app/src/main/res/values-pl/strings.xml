@@ -203,4 +203,8 @@
     <string name="error_refused">SendCam nie obsługuje aparatu tego telefonu.</string>
     <string name="error_4k">4K nie działa z tym aparatem. Wybierz Full HD w ustawieniach.</string>
     <string name="error_encoder">Nagrywanie się zatrzymało. Zamknij i ponownie otwórz aparat.</string>
+    <string name="follow">Śledź</string>
+    <string name="follow_climber">Kadr podąża za tobą</string>
+    <string name="sounds">Dźwięki</string>
+    <string name="sounds_text">Gdy zaczyna się nagrywanie i gdy wspinaczka jest zapisana</string>
 </resources>

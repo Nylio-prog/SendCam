@@ -232,6 +232,9 @@ class Recorder(
         done(w?.finish())
     }
 
+    /** The app plays a sound that the microphone hears for this long: it stays out of the videos. */
+    fun hideSound(ms: Int) { audio?.patch?.hide(ms) }
+
     /** Releases the camera. Clips finished before this call are safe. */
     fun stop() {
         if (!running) return
@@ -288,6 +291,7 @@ class Recorder(
     /** Microphone to AAC, on its own thread. */
     private inner class AudioLoop : Thread("audio") {
         @Volatile private var active = true
+        val patch = Patch()
 
         fun finish() { active = false; join(1000) }
 
@@ -317,6 +321,7 @@ class Recorder(
                 while (active) {
                     val n = mic.read(pcm, 0, pcm.size)
                     if (n <= 0) continue
+                    patch.process(pcm, n)
                     val lengthUs = n / 2 * 1_000_000L / rate
                     val now = System.nanoTime() / 1000 - lengthUs
                     if (abs(now - nextUs) > 100_000) nextUs = now // first time, or the clocks drifted apart

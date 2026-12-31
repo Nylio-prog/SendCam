@@ -179,4 +179,8 @@
     <string name="error_refused">SendCam 不支持这部手机的相机。</string>
     <string name="error_4k">此相机无法使用 4K。请在设置中选择 Full HD。</string>
     <string name="error_encoder">拍摄已停止。请关闭并重新打开相机。</string>
+    <string name="follow">跟随</string>
+    <string name="follow_climber">裁剪画面跟随你</string>
+    <string name="sounds">提示音</string>
+    <string name="sounds_text">开始拍摄和保存攀爬时</string>
 </resources>

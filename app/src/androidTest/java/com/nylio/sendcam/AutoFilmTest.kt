@@ -10,6 +10,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.nylio.sendcam.camera.RecordController
 import com.nylio.sendcam.data.Clip
+import com.nylio.sendcam.data.CropPath
 import com.nylio.sendcam.data.Library
 import com.nylio.sendcam.detect.PeopleFinder
 import com.nylio.sendcam.detect.Person
@@ -58,6 +59,8 @@ class AutoFilmTest {
         val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         val library = Library.get(context)
         val filesBefore = library.folder.list()!!.toSet()
+        val followed = library.follows.value
+        library.setFollows(true)
         val session = library.newSession()
         fun clips(): List<Clip> = library.sessions.value!!.first { it.id == session }.clips
         val controller = RecordController(context, session) { Actor() }
@@ -87,15 +90,17 @@ class AutoFilmTest {
                 assertTrue("spare seconds before the climb", c.trimStartMs > 1_000)
                 assertTrue("movements", File(library.moves, "climbs.csv").readText().contains(",${c.trimStartMs},${c.trimEndMs},"))
                 assertTrue(c.trimEndMs <= c.durationMs && c.thumb.exists())
+                assertTrue("the crop follows", c.follows && CropPath.read(c.path) != null)
                 MediaMetadataRetriever().run {
                     setDataSource(c.file.path)
                     assertEquals(c.durationMs.toFloat(), extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toFloat(), 300f)
                     release()
                 }
             }
-            assertEquals("nothing left of the false start", 6, (library.folder.list()!!.toSet() - filesBefore).size) // 3 videos, 3 pictures
+            assertEquals("nothing left of the false start", 9, (library.folder.list()!!.toSet() - filesBefore).size) // 3 videos, 3 pictures, 3 paths
         } finally {
             controller.release()
+            library.setFollows(followed)
             library.deleteSession(library.sessions.value!!.first { it.id == session })
             activity.finish()
         }

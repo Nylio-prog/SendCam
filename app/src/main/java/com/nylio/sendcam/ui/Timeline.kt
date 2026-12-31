@@ -14,6 +14,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,7 +61,7 @@ fun precise(ms: Long) = "%d:%02d.%d".format(java.util.Locale.ENGLISH, ms / 60_00
 @Composable
 fun PlayerButtons(
     playing: Boolean, onPlay: () -> Unit, position: () -> Float, durationMs: Long,
-    speed: Float, onSpeed: () -> Unit, muted: Boolean, onMute: () -> Unit,
+    speed: Float, onSpeed: () -> Unit, muted: Boolean, onMute: () -> Unit, follows: Boolean? = null, onFollows: (Boolean) -> Unit = {},
 ) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
     IconButton(onPlay) {
         if (playing) Icon(painterResource(R.drawable.ic_pause), stringResource(R.string.pause)) else Icon(Icons.Filled.PlayArrow, stringResource(R.string.play))
@@ -69,6 +71,11 @@ fun PlayerButtons(
     TextButton(onSpeed, Modifier.semantics { stateDescription = speedName }, contentPadding = PaddingValues(horizontal = 8.dp)) {
         Text(if (speed % 1f == 0f) "${speed.toInt()}×" else "$speed×", color = Chalk)
     }
+    // Null: the app did not see the climber's movements, as in imported videos
+    if (follows != null) IconToggleButton(
+        follows, onFollows,
+        colors = IconButtonDefaults.iconToggleButtonColors(contentColor = Chalk, checkedContainerColor = Chalk, checkedContentColor = Wall),
+    ) { Icon(painterResource(R.drawable.ic_follow), stringResource(R.string.follow_climber)) }
     IconButton(onMute) {
         Icon(painterResource(if (muted) R.drawable.ic_sound_off else R.drawable.ic_sound_on), stringResource(if (muted) R.string.sound_on else R.string.sound_off))
     }

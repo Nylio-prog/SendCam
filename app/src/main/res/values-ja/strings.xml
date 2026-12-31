@@ -179,4 +179,8 @@
     <string name="error_refused">SendCamはこのスマホのカメラに対応していません。</string>
     <string name="error_4k">このカメラでは4Kを使えません。設定でFull HDを選んでください。</string>
     <string name="error_encoder">撮影が止まりました。カメラを開き直してください。</string>
+    <string name="follow">追従</string>
+    <string name="follow_climber">自分を追って切り抜く</string>
+    <string name="sounds">効果音</string>
+    <string name="sounds_text">撮影の開始時と、登りの保存時</string>
 </resources>

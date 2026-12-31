@@ -193,4 +193,8 @@
     <string name="error_refused">SendCam no es compatible con la cámara de este móvil.</string>
     <string name="error_4k">4K no funciona con esta cámara. Elige Full HD en los ajustes.</string>
     <string name="error_encoder">La grabación se ha parado. Cierra y vuelve a abrir la cámara.</string>
+    <string name="follow">Seguir</string>
+    <string name="follow_climber">El encuadre te sigue</string>
+    <string name="sounds">Sonidos</string>
+    <string name="sounds_text">Al empezar a grabar y al guardar una escalada</string>
 </resources>

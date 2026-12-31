@@ -193,4 +193,8 @@
     <string name="error_refused">SendCam unterstützt die Kamera dieses Handys nicht.</string>
     <string name="error_4k">4K funktioniert mit dieser Kamera nicht. Wähle Full HD in den Einstellungen.</string>
     <string name="error_encoder">Die Aufnahme wurde gestoppt. Schließe die Kamera und öffne sie neu.</string>
+    <string name="follow">Folgen</string>
+    <string name="follow_climber">Ausschnitt folgt dir</string>
+    <string name="sounds">Töne</string>
+    <string name="sounds_text">Wenn die Aufnahme startet und ein Boulder gespeichert ist</string>
 </resources>

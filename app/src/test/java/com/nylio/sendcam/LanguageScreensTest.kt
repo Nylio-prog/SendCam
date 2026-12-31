@@ -37,7 +37,9 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.core.view.children
 import com.nylio.sendcam.camera.RecordState
 import com.nylio.sendcam.camera.Saved
+import com.nylio.sendcam.data.CropPath
 import com.nylio.sendcam.data.Library
+import com.nylio.sendcam.detect.Pt
 import com.nylio.sendcam.ui.ClipScreen
 import com.nylio.sendcam.ui.HomeScreen
 import com.nylio.sendcam.ui.LANGUAGES
@@ -115,7 +117,10 @@ class LanguageScreensTest(private val tag: String) {
         fun add(name: String, send: Boolean) = File(library.folder, "$name.mp4").let {
             it.writeText("video"); library.addClip(s, it, System.currentTimeMillis(), 24_000, 5000, 17_000, send)
         }
-        repeat(2) { add("send$it", true) }
+        repeat(2) {
+            add("send$it", true)
+            CropPath(1f, 0, List(240) { i -> Pt(.5f, .65f - .0015f * i) }).write(File(library.folder, "send$it.path"))
+        }
         repeat(7) { add("try$it", false) }
         library.setDeletesAttempts(true)
         runBlocking { library.setSaved(library.sessions.value!!.single().sends.first().id, "content://saved").join() }

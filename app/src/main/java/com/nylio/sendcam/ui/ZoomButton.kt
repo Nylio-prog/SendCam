@@ -63,9 +63,9 @@ fun zoomPart(zoom: Float, widest: Float, closest: Float) = (ln(zoom / widest) / 
 private fun zoomName(zoom: Float, widest: Float) =
     if (zoom < .95f && zoom < widest * 1.02f) stringResource(R.string.wide) else "%.1f×".format(Locale.ENGLISH, zoom).replace(".0×", "×")
 
-/** Tap for wide or 1×. Hold and slide sideways for anything in between and closer. */
+/** Tap for wide or 1×. Hold and slide sideways for anything in between and closer. [beside] is hidden while sliding. */
 @Composable
-fun ZoomButton(zoom: Float, widest: Float, closest: Float, onZoom: (Float) -> Unit, modifier: Modifier = Modifier) {
+fun ZoomButton(zoom: Float, widest: Float, closest: Float, onZoom: (Float) -> Unit, modifier: Modifier = Modifier, beside: @Composable () -> Unit = {}) {
     var sliding by remember { mutableStateOf(false) }
     val now by rememberUpdatedState(Triple(zoom, widest, closest))
     val set by rememberUpdatedState(onZoom)
@@ -76,6 +76,7 @@ fun ZoomButton(zoom: Float, widest: Float, closest: Float, onZoom: (Float) -> Un
     val label = stringResource(R.string.zoom)
     val switch = stringResource(R.string.zoom_switch)
     Box(modifier.fillMaxWidth().height(68.dp), Alignment.Center) {
+        if (!sliding) Box(Modifier.align(Alignment.CenterEnd).padding(end = 12.dp)) { beside() }
         if (sliding) {
             Scale(zoom, widest, closest)
             Text(

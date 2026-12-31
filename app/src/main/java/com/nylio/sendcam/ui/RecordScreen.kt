@@ -11,6 +11,8 @@ import android.view.SurfaceView
 import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +28,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -51,6 +54,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -58,8 +62,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -72,6 +80,7 @@ import com.nylio.sendcam.camera.RecordController
 import com.nylio.sendcam.camera.RecordState
 import com.nylio.sendcam.data.CROP_HEIGHT
 import com.nylio.sendcam.data.Library
+import com.nylio.sendcam.data.cropMiddle
 import com.nylio.sendcam.detect.Person
 import kotlinx.coroutines.delay
 
@@ -107,6 +116,14 @@ private fun Camera(sessionId: Long, onTrim: (Long) -> Unit, onBack: () -> Unit) 
     var zoom by rememberSaveable { mutableFloatStateOf(1f) }
     var missed by remember { mutableStateOf(false) }
     val owner = LocalLifecycleOwner.current
+    val library = Library.get(context)
+    val follows by library.follows.collectAsStateWithLifecycle()
+    var seenAt by remember { mutableFloatStateOf(.5f) }
+    LaunchedEffect(state.climber, state.ready, state.filming) {
+        if (!state.ready && !state.filming) seenAt = .5f else state.climber?.let { seenAt = cropMiddle(it) }
+    }
+    // The clip itself follows more calmly, as the whole climb is known by then
+    val middle by animateFloatAsState(if (follows) seenAt else .5f, spring(stiffness = 14f), label = "crop")
 
     // The camera runs only while the screen is in front and its surface exists.
     DisposableEffect(owner, view) {
@@ -142,13 +159,13 @@ private fun Camera(sessionId: Long, onTrim: (Long) -> Unit, onBack: () -> Unit) 
         Box(Modifier.fillMaxWidth().aspectRatio(9f / 16f).align(Alignment.Center)) {
             AndroidView({ SurfaceView(it).apply { holder.setFixedSize(1920, 1080); view = this } }, Modifier.fillMaxSize())
             Canvas(Modifier.fillMaxSize()) {
-                drawCrop()
+                drawCrop(middle)
                 state.people.forEach { drawBody(it) }
             }
         }
         Live(state, zoom, onBack, onZoom = { zoom = it; controller.setZoom(it) }, onCorrect = controller::correct,
             onByHand = { if (state.byHand) controller.stopByHand() else controller.startByHand() },
-            onMissed = { missed = true }, onTrim = onTrim,
+            onMissed = { missed = true }, onTrim = onTrim, follows = follows, onFollows = library::setFollows,
         )
     }
     if (missed) {
@@ -156,14 +173,14 @@ private fun Camera(sessionId: Long, onTrim: (Long) -> Unit, onBack: () -> Unit) 
             controller.holdRewind(true)
             onDispose { controller.holdRewind(false) }
         }
-        MissedSheet(remember { controller.rewindMs() }, Library.get(context).rewindMinutes.value, { missed = false }) { controller.rescue(it); missed = false }
+        MissedSheet(remember { controller.rewindMs() }, library.rewindMinutes.value, { missed = false }) { controller.rescue(it); missed = false }
     }
 }
 
 @Composable
 internal fun Live(
     state: RecordState, zoom: Float, onBack: () -> Unit, onZoom: (Float) -> Unit, onCorrect: (Boolean) -> Unit, onByHand: () -> Unit,
-    onMissed: () -> Unit, onTrim: (Long) -> Unit,
+    onMissed: () -> Unit, onTrim: (Long) -> Unit, follows: Boolean = false, onFollows: (Boolean) -> Unit = {},
 ) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(state.filming) { while (state.filming) { now = System.currentTimeMillis(); delay(250) } }
@@ -197,7 +214,7 @@ internal fun Live(
         Spacer(Modifier.weight(1f))
         // Not while a climb is filmed by itself: the ground must stay where it is in the picture
         if ((!state.filming || state.byHand) && state.closest > state.widest) {
-            ZoomButton(zoom, state.widest, minOf(state.closest, CLOSEST_ZOOM), onZoom)
+            ZoomButton(zoom, state.widest, minOf(state.closest, CLOSEST_ZOOM), onZoom) { if (!state.filming) FollowSwitch(follows, onFollows) }
         }
         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
             if (state.byHand) MainButton(stringResource(R.string.stop_filming), Modifier.weight(1f), onClick = onByHand)
@@ -206,6 +223,21 @@ internal fun Live(
                 if (!state.filming) QuietButton(stringResource(R.string.film_manually), Modifier.weight(1f), onClick = onByHand)
             }
         }
+    }
+}
+
+/** Lets the 4:5 crop move with the climber. Big enough for chalky fingers. */
+@Composable
+private fun FollowSwitch(on: Boolean, onChange: (Boolean) -> Unit) {
+    val description = stringResource(R.string.follow_climber)
+    val color = if (on) Wall else Chalk
+    Column(
+        Modifier.size(92.dp, 64.dp).clip(RoundedCornerShape(32.dp)).background(if (on) Chalk else Wall.copy(.8f))
+            .toggleable(on, role = Role.Switch, onValueChange = onChange).semantics { contentDescription = description },
+        Arrangement.Center, Alignment.CenterHorizontally,
+    ) {
+        Icon(painterResource(R.drawable.ic_follow), null, Modifier.size(22.dp), tint = color)
+        Text(stringResource(R.string.follow), Modifier.clearAndSetSemantics { }, color = color, style = MaterialTheme.typography.labelMedium, maxLines = 1)
     }
 }
 
@@ -240,10 +272,11 @@ fun MissedSheet(rewindMs: Long?, minutes: Int, onClose: () -> Unit, onSave: (Boo
 }
 
 /** Darkens what a 4:5 post cuts off. */
-private fun DrawScope.drawCrop() {
-    val edge = (1 - CROP_HEIGHT) / 2 * size.height
-    drawRect(Color.Black.copy(.45f), size = Size(size.width, edge))
-    drawRect(Color.Black.copy(.45f), Offset(0f, size.height - edge), Size(size.width, edge))
+private fun DrawScope.drawCrop(middle: Float) {
+    val top = (middle - CROP_HEIGHT / 2) * size.height
+    val bottom = (middle + CROP_HEIGHT / 2) * size.height
+    drawRect(Color.Black.copy(.45f), size = Size(size.width, top))
+    drawRect(Color.Black.copy(.45f), Offset(0f, bottom), Size(size.width, size.height - bottom))
 }
 
 private val bones = listOf(11 to 12, 11 to 13, 13 to 15, 12 to 14, 14 to 16, 11 to 23, 12 to 24, 23 to 24, 23 to 25, 25 to 27, 24 to 26, 26 to 28)

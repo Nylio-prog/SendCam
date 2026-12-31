@@ -20,6 +20,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -56,12 +58,13 @@ class FilmingScreenTest {
     private var corrected: Boolean? = null
     private var rescued: Boolean? = null
     private var trimmed = 0L
+    private var follows by mutableStateOf(false)
 
     @Before fun show() = rule.setContent {
         SendCamTheme { Box(Modifier.fillMaxSize().background(Color.Black)) {
             Box(Modifier.align(Alignment.Center).fillMaxWidth().aspectRatio(9f / 16).background(Color(0xFF4A5660)))
             Box(Modifier.align(Alignment.Center).fillMaxWidth().aspectRatio(4f / 5).background(Color(0xFF6B7B86)))
-            Live(state, zoom, {}, { zoom = it }, { corrected = it }, {}, { missed = true }, { trimmed = it })
+            Live(state, zoom, {}, { zoom = it }, { corrected = it }, {}, { missed = true }, { trimmed = it }, follows, { follows = it })
             if (missed) MissedSheet(rewindMs, 2, { missed = false }) { rescued = it; missed = false }
         } }
     }
@@ -108,6 +111,19 @@ class FilmingScreenTest {
         tap(1500); assertEquals("held without sliding", 1f, zoom, .001f)
     }
 
+    @Test fun cropCanFollow() {
+        val switch = rule.onNodeWithContentDescription("Crop follows you")
+        switch.assertIsOff().performClick().assertIsOn()
+        assertTrue(follows)
+        assertEquals("the zoom is another button", 1f, zoom, 0f)
+        picture("follow_on")
+        switch.performClick().assertIsOff()
+        touch { down(center); advanceEventTime(400); moveBy(Offset(30.dp.toPx(), 0f)) }
+        switch.assertDoesNotExist() // the zoom needs the room
+        touch { up() }
+        switch.assertExists()
+    }
+
     @Test fun holdAndSlideChoosesFinely() {
         touch { down(center); advanceEventTime(400); moveBy(Offset(30.dp.toPx(), 0f)) }
         assertEquals(1.24f, zoom, .02f)
@@ -143,6 +159,7 @@ class FilmingScreenTest {
         assertEquals(1, shown())
         set(state.copy(filming = true))
         assertEquals(0, shown())
+        rule.onNodeWithContentDescription("Crop follows you").assertDoesNotExist()
         rule.onNodeWithText("Missed a climb?").assertExists() // the app may think it films something
         set(state.copy(byHand = true))
         assertEquals(1, shown())

@@ -193,4 +193,8 @@
     <string name="error_refused">SendCam ondersteunt de camera van deze telefoon niet.</string>
     <string name="error_4k">4K werkt niet met deze camera. Kies Full HD in de instellingen.</string>
     <string name="error_encoder">Het filmen is gestopt. Sluit de camera en open hem opnieuw.</string>
+    <string name="follow">Volgen</string>
+    <string name="follow_climber">Uitsnede volgt je</string>
+    <string name="sounds">Geluiden</string>
+    <string name="sounds_text">Als het filmen begint en als een boulder is opgeslagen</string>
 </resources>

@@ -193,4 +193,8 @@
     <string name="error_refused">O SendCam não é compatível com a câmera deste celular.</string>
     <string name="error_4k">4K não funciona nesta câmera. Escolha Full HD nas configurações.</string>
     <string name="error_encoder">A filmagem parou. Feche e reabra a câmera.</string>
+    <string name="follow">Seguir</string>
+    <string name="follow_climber">O enquadramento segue você</string>
+    <string name="sounds">Sons</string>
+    <string name="sounds_text">Quando a filmagem começa e quando uma escalada é salva</string>
 </resources>

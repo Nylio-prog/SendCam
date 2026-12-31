@@ -179,4 +179,8 @@
     <string name="error_refused">SendCam bu telefonun kamerasını desteklemiyor.</string>
     <string name="error_4k">4K bu kamerada çalışmıyor. Ayarlardan Full HD seç.</string>
     <string name="error_encoder">Çekim durdu. Kamerayı kapatıp yeniden aç.</string>
+    <string name="follow">Takip et</string>
+    <string name="follow_climber">Kadraj seni takip eder</string>
+    <string name="sounds">Sesler</string>
+    <string name="sounds_text">Çekim başladığında ve bir tırmanış kaydedildiğinde</string>
 </resources>

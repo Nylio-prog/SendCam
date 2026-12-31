@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
@@ -17,7 +18,9 @@ import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Size
 import androidx.media3.effect.Crop
+import androidx.media3.effect.MatrixTransformation
 import androidx.media3.effect.Presentation
 import androidx.media3.transformer.Composition
 import androidx.media3.transformer.EditedMediaItem
@@ -40,6 +43,7 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlin.math.roundToInt
 
 private inline fun <T> retriever(block: (MediaMetadataRetriever) -> T): T {
     val r = MediaMetadataRetriever()
@@ -117,7 +121,8 @@ suspend fun saveForInstagram(context: Context, clip: Clip): Uri {
     }
     val (width, height) = withContext(Dispatchers.IO) { uprightSize(clip.file) }
     val library = Library.get(context)
-    return export(context, clip, cropEffects(width, height, clip.cropCenter), library.albums.value.instagram, "SendCam") {
+    val path = if (clip.follows) withContext(Dispatchers.IO) { CropPath.read(clip.path) } else null
+    return export(context, clip, if (path != null) followEffects(path, clip.trimStartMs) else cropEffects(width, height, clip.cropCenter), library.albums.value.instagram, "SendCam") {
         library.setSaved(clip.id, it.toString())
     }
 }
@@ -243,6 +248,24 @@ private fun cropEffects(width: Int, height: Int, center: Float): List<Effect> {
     }
     return listOf(crop, Presentation.createForWidthAndHeight(1080, 1350, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP))
 }
+
+/** Moves the crop along the path. The export counts the time from the start of the trim. */
+@OptIn(UnstableApi::class)
+internal class FollowCrop(private val path: CropPath, private val fromMs: Long) : MatrixTransformation {
+    override fun configure(inputWidth: Int, inputHeight: Int) = Size((inputWidth * path.width).roundToInt(), (inputHeight * path.height).roundToInt())
+
+    /** The picture goes from -1 to 1 in both directions, y up. */
+    override fun getMatrix(presentationTimeUs: Long) = path.at(fromMs + presentationTimeUs / 1000).let { middle ->
+        Matrix().apply {
+            postTranslate(1 - 2 * middle.x, 2 * middle.y - 1)
+            postScale(1 / path.width, 1 / path.height)
+        }
+    }
+}
+
+@OptIn(UnstableApi::class)
+private fun followEffects(path: CropPath, fromMs: Long): List<Effect> =
+    listOf(FollowCrop(path, fromMs), Presentation.createForWidthAndHeight(1080, 1350, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP))
 
 @OptIn(UnstableApi::class)
 private suspend fun transform(context: Context, clip: Clip, out: File, effects: List<Effect>) =

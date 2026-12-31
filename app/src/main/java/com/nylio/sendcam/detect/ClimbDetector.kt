@@ -83,7 +83,7 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
 
     /** foot and hand are the lower ones of the two, high is the higher hand. */
     private class Body(
-        val x: Double, val hip: Double, val torso: Double, val foot: Double, val hand: Double, val high: Double, val shoulder: Double,
+        val person: Person, val x: Double, val hip: Double, val torso: Double, val foot: Double, val hand: Double, val high: Double, val shoulder: Double,
     ) {
         val leg get() = (foot - hip) / maxOf(torso, 1e-3)
     }
@@ -94,6 +94,10 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
     }
 
     var climb: Climb? = null
+        private set
+
+    /** Who the climber is in the last picture. Null if not seen in it. */
+    var climber: Person? = null
         private set
 
     /** The climber stands in front of the wall and the ground is known. */
@@ -126,7 +130,7 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
         fun x(a: Int, b: Int) = (p.points[a].x.toDouble() + p.points[b].x) / 2
         fun y(a: Int, b: Int) = (p.points[a].y.toDouble() + p.points[b].y) / 2
         return Body(
-            x(23, 24), y(23, 24), hypot((x(23, 24) - x(11, 12)) * cfg.aspect, y(23, 24) - y(11, 12)),
+            p, x(23, 24), y(23, 24), hypot((x(23, 24) - x(11, 12)) * cfg.aspect, y(23, 24) - y(11, 12)),
             (27..32).maxOf { p.points[it].y.toDouble() }, maxOf(p.points[15].y, p.points[16].y).toDouble(),
             minOf(p.points[15].y, p.points[16].y).toDouble(), y(11, 12),
         )
@@ -155,6 +159,7 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
 
     fun step(t: Double, people: List<Person>): Event? {
         val bodies = people.map(::body).filter { it.x > cfg.edge && it.x < 1 - cfg.edge }
+        climber = null
         return if (climb == null) waiting(t, bodies) else climbing(t, bodies)
     }
 
@@ -168,6 +173,7 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
         }
         x = b.x
         hip = b.hip
+        climber = b.person
         seen = t
         if (ground != null && t - ground!!.t > cfg.memory) ground = null
         ground?.let { g ->
@@ -200,6 +206,7 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
             ?: return if (t - seen > cfg.lost) finish(seen, Result.LOST) else null
         x = b.x
         hip = b.hip
+        climber = b.person
         seen = t
         past += t to b
         if (b.leg < cfg.tuck || b.hip < g.hip - cfg.up * g.torso) climbed++

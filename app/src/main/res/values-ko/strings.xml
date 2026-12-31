@@ -179,4 +179,8 @@
     <string name="error_refused">SendCam이 이 휴대폰의 카메라를 지원하지 않아요.</string>
     <string name="error_4k">이 카메라에서는 4K가 작동하지 않아요. 설정에서 Full HD를 선택하세요.</string>
     <string name="error_encoder">촬영이 멈췄어요. 카메라를 닫았다가 다시 여세요.</string>
+    <string name="follow">따라가기</string>
+    <string name="follow_climber">화면이 나를 따라가요</string>
+    <string name="sounds">효과음</string>
+    <string name="sounds_text">촬영이 시작될 때와 등반이 저장될 때</string>
 </resources>

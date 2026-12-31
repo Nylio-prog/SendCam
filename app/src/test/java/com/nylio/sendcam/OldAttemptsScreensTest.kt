@@ -77,28 +77,28 @@ class OldAttemptsScreensTest {
         val s = library.newSession()
         library.add(s, "fall", false)
         show { SettingsScreen(library) {} }
-        rule.onNode(isToggleable()).assertIsOff()
+        rule.onNode(isToggleable() and hasText("Delete attempts after 24 hours")).assertIsOff()
         picture("settings_off")
-        rule.onNode(isToggleable()).performClick()
-        rule.onNode(isToggleable()).assertIsOn() // nothing is old, so there is no question
+        rule.onNode(isToggleable() and hasText("Delete attempts after 24 hours")).performClick()
+        rule.onNode(isToggleable() and hasText("Delete attempts after 24 hours")).assertIsOn() // nothing is old, so there is no question
         picture("settings_on")
-        rule.onNode(isToggleable()).performClick()
+        rule.onNode(isToggleable() and hasText("Delete attempts after 24 hours")).performClick()
 
         SQLiteDatabase.openDatabase(app.getDatabasePath("library.db").path, null, SQLiteDatabase.OPEN_READWRITE).use {
             it.execSQL("UPDATE clip SET attempt_since = ${now - 30 * HOUR}")
         }
         library.newSession() // loads the change
         rule.waitForIdle()
-        rule.onNode(isToggleable()).performClick()
+        rule.onNode(isToggleable() and hasText("Delete attempts after 24 hours")).performClick()
         rule.onNodeWithText("Delete 1 attempt now?").assertExists()
         rule.onNodeWithText("Keep").performClick()
-        rule.onNode(isToggleable()).assertIsOff()
+        rule.onNode(isToggleable() and hasText("Delete attempts after 24 hours")).assertIsOff()
         assertEquals(listOf("fall.jpg", "fall.mp4"), library.files())
-        rule.onNode(isToggleable()).performClick()
+        rule.onNode(isToggleable() and hasText("Delete attempts after 24 hours")).performClick()
         rule.onNodeWithText("Delete").performClick()
         rule.waitUntil(5000) { library.session(s).attempts.isEmpty() }
         assertEquals(1, library.session(s).attemptCount)
-        rule.onNode(isToggleable()).assertIsOn()
+        rule.onNode(isToggleable() and hasText("Delete attempts after 24 hours")).assertIsOn()
     }
 
     @Test fun sessionShowsWhatWasDeleted() {

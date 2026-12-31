@@ -13,11 +13,13 @@ import android.provider.MediaStore
 import com.nylio.sendcam.data.Albums
 import com.nylio.sendcam.data.COPY
 import com.nylio.sendcam.data.Clip
+import com.nylio.sendcam.data.CropPath
 import com.nylio.sendcam.data.Cut
 import com.nylio.sendcam.data.GalleryCopyJob
 import com.nylio.sendcam.data.Decision
 import com.nylio.sendcam.data.Library
 import com.nylio.sendcam.data.Look
+import com.nylio.sendcam.detect.Pt
 import com.nylio.sendcam.detect.Result
 import com.nylio.sendcam.data.NO_COPY
 import com.nylio.sendcam.data.updateCopy
@@ -220,6 +222,8 @@ class GalleryCopyTest {
     @Test fun cutDeletesTheRestAndKeepsTheClip() {
         val id = add("long", true)
         File(library.folder, "long.jpg").writeText("picture")
+        val path = CropPath(1f, 0, List(100) { Pt(.5f, .6f - .002f * it) }).apply { write(File(library.folder, "long.path")) }
+        runBlocking { library.setFollows(id, true).join() }
         copyAll()
         val copy = clip(id).copyUri
         runBlocking { library.setCut(id, 2000, 6000, .4f).join() }
@@ -229,11 +233,14 @@ class GalleryCopyTest {
             assertEquals(300L to 4300L, it.trimStartMs to it.trimEndMs)
             assertEquals(4500L, it.durationMs)
             assertEquals("short", it.file.readText())
-            assertTrue(it.isSend && it.thumb.exists())
+            assertTrue(it.isSend && it.thumb.exists() && it.follows)
+            assertEquals("the crop is where it was", path.at(4000).y, CropPath.read(it.path)!!.at(2300).y, .0002f)
             assertEquals("the copy shows the same part already", NO_COPY, it.copyPending)
             assertFalse(copy == it.copyUri)
         }
-        assertEquals("only the short file and its picture are left", 2, library.folder.list()!!.size)
+        assertEquals("only the short file, its picture and its path are left", 3, library.folder.list()!!.size)
+        runBlocking { library.deleteClips(listOf(clip(id))).join() }
+        assertEquals(0, library.folder.list()!!.size)
     }
 
     @Test fun cutThatFailsOrComesTooLateChangesNothing() {
@@ -287,5 +294,36 @@ class UpgradeTest {
         val made = Decision(1500, 7000, 6000, 5000, Result.SEND, 100, 8000)
         runBlocking { library.remember(1, made, listOf(Look(0, emptyList()))).join(); library.setCut(1, 200, 7000, .4f).join() }
         assertTrue(File(library.moves, "climbs.csv").readText().contains("1,1500,7000,6000,5000,SEND,100,8000,200,7000,1,1"))
+    }
+
+    /** The last version before the crop could follow the climber. */
+    @Test fun libraryOfVersion14IsKept() {
+        val app = RuntimeEnvironment.getApplication()
+        SQLiteDatabase.openOrCreateDatabase(app.getDatabasePath("library.db").apply { parentFile!!.mkdirs() }, null).use {
+            it.execSQL("CREATE TABLE session (id INTEGER PRIMARY KEY, started_at INTEGER NOT NULL, deleted_attempts INTEGER NOT NULL DEFAULT 0)")
+            it.execSQL(
+                "CREATE TABLE clip (id INTEGER PRIMARY KEY, session_id INTEGER NOT NULL, file TEXT NOT NULL, " +
+                    "taken_at INTEGER NOT NULL, duration INTEGER NOT NULL, trim_start INTEGER NOT NULL, " +
+                    "trim_end INTEGER NOT NULL, is_send INTEGER NOT NULL, unsure INTEGER NOT NULL, " +
+                    "imported INTEGER NOT NULL, crop_center REAL NOT NULL, saved_uri TEXT, attempt_since INTEGER NOT NULL DEFAULT 0, " +
+                    "muted INTEGER NOT NULL DEFAULT 0, copy_uri TEXT, copy_pending INTEGER NOT NULL DEFAULT 0)",
+            )
+            it.execSQL(
+                "CREATE TABLE climb (id INTEGER PRIMARY KEY AUTOINCREMENT, clip_id INTEGER, start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL, " +
+                    "let_go_ms INTEGER, top_ms INTEGER, result TEXT NOT NULL, auto_from INTEGER NOT NULL, auto_to INTEGER NOT NULL, " +
+                    "from_ms INTEGER NOT NULL, to_ms INTEGER NOT NULL, is_send INTEGER NOT NULL, " +
+                    "shift INTEGER NOT NULL DEFAULT 0, chosen INTEGER NOT NULL DEFAULT 0)",
+            )
+            it.execSQL("INSERT INTO session VALUES (7, 1000, 4)")
+            it.execSQL("INSERT INTO clip VALUES (1, 7, 'a.mp4', 1000, 9000, 100, 8000, 1, 0, 0, 0.4, 'content://x', 55, 1, 'content://y', 0)")
+            it.version = 4
+        }
+        val library = Library(app)
+        while (library.sessions.value == null) Thread.sleep(5)
+        library.sessions.value!!.single().clips.single().let {
+            assertEquals(100L to 8000L, it.trimStartMs to it.trimEndMs)
+            assertTrue(it.muted && !it.follows)
+            assertEquals("content://x" to "content://y", it.savedUri to it.copyUri)
+        }
     }
 }

@@ -179,4 +179,8 @@
     <string name="error_refused">SendCam tidak mendukung kamera ponsel ini.</string>
     <string name="error_4k">4K tidak berfungsi di kamera ini. Pilih Full HD di setelan.</string>
     <string name="error_encoder">Perekaman berhenti. Tutup lalu buka kamera lagi.</string>
+    <string name="follow">Ikuti</string>
+    <string name="follow_climber">Bingkai mengikutimu</string>
+    <string name="sounds">Suara</string>
+    <string name="sounds_text">Saat perekaman mulai dan saat panjatan tersimpan</string>
 </resources>

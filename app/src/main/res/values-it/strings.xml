@@ -186,4 +186,8 @@
     <string name="error_refused">SendCam non supporta la fotocamera di questo telefono.</string>
     <string name="error_4k">Il 4K non funziona con questa fotocamera. Scegli Full HD nelle impostazioni.</string>
     <string name="error_encoder">La ripresa si è fermata. Chiudi e riapri la fotocamera.</string>
+    <string name="follow">Segui</string>
+    <string name="follow_climber">L’inquadratura ti segue</string>
+    <string name="sounds">Suoni</string>
+    <string name="sounds_text">Quando parte la ripresa e quando una salita è salvata</string>
 </resources>

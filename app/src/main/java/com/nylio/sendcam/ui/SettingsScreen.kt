@@ -73,24 +73,9 @@ fun SettingsScreen(library: Library, uhd: suspend (Context) -> Boolean = { withC
     Column(Modifier.fillMaxSize().background(Wall).statusBarsPadding().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
         IconButton(onBack, Modifier.padding(4.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
         Text(stringResource(R.string.settings), Modifier.padding(start = 20.dp, bottom = 12.dp), style = MaterialTheme.typography.headlineLarge)
-        Row(
-            Modifier.fillMaxWidth()
-                .toggleable(deletes, role = Role.Switch) { on -> if (on && old > 0) confirm = true else library.setDeletesAttempts(on) }
-                .padding(horizontal = 20.dp, vertical = 14.dp),
-            Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(R.string.delete_after_24), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(if (albums.attempts == null) R.string.only_inside else R.string.copies_not_deleted), color = Dust)
-            }
-            Switch(
-                deletes, null,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Wall, checkedTrackColor = Chalk,
-                    uncheckedThumbColor = Dust, uncheckedTrackColor = Panel, uncheckedBorderColor = Seam,
-                ),
-            )
-        }
+        SwitchRow(
+            stringResource(R.string.delete_after_24), stringResource(if (albums.attempts == null) R.string.only_inside else R.string.copies_not_deleted), deletes,
+        ) { on -> if (on && old > 0) confirm = true else library.setDeletesAttempts(on) }
         Column(
             Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.choose)) { choosingQuality = true }.padding(horizontal = 20.dp, vertical = 14.dp),
             Arrangement.spacedBy(4.dp),
@@ -105,6 +90,8 @@ fun SettingsScreen(library: Library, uhd: suspend (Context) -> Boolean = { withC
             Text(stringResource(R.string.missed_climbs), style = MaterialTheme.typography.titleMedium)
             Text(stringResource(R.string.missed_climbs_text, minutes, minutes * quality.mbPerMinute), color = Dust)
         }
+        val sounds by library.sounds.collectAsState()
+        SwitchRow(stringResource(R.string.sounds), stringResource(R.string.sounds_text), sounds, library::setSounds)
         Text(stringResource(R.string.gallery_albums), Modifier.padding(start = 20.dp, top = 36.dp, bottom = 4.dp), style = MaterialTheme.typography.headlineSmall)
         Text(
             stringResource(R.string.gallery_text),
@@ -178,5 +165,23 @@ fun SettingsScreen(library: Library, uhd: suspend (Context) -> Boolean = { withC
         text = { Text(stringResource(R.string.delete_attempts_text)) },
         confirmButton = { TextButton({ confirm = false; library.setDeletesAttempts(true) }) { Text(stringResource(R.string.delete)) } },
         dismissButton = { TextButton({ confirm = false }) { Text(stringResource(R.string.keep), color = Chalk) } },
+    )
+}
+
+@Composable
+private fun SwitchRow(title: String, text: String, on: Boolean, onChange: (Boolean) -> Unit) = Row(
+    Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = onChange).padding(horizontal = 20.dp, vertical = 14.dp),
+    Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
+) {
+    Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(text, color = Dust)
+    }
+    Switch(
+        on, null,
+        colors = SwitchDefaults.colors(
+            checkedThumbColor = Wall, checkedTrackColor = Chalk,
+            uncheckedThumbColor = Dust, uncheckedTrackColor = Panel, uncheckedBorderColor = Seam,
+        ),
     )
 }

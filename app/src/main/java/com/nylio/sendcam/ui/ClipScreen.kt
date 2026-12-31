@@ -67,11 +67,15 @@ import androidx.media3.ui.PlayerView
 import com.nylio.sendcam.R
 import com.nylio.sendcam.data.CROP_HEIGHT
 import com.nylio.sendcam.data.Clip
+import com.nylio.sendcam.data.CropPath
 import com.nylio.sendcam.data.Library
 import com.nylio.sendcam.data.Session
 import com.nylio.sendcam.data.frames
+import com.nylio.sendcam.detect.Pt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 
 
@@ -82,6 +86,8 @@ fun ClipScreen(clip: Clip, sessions: List<Session>, library: Library, onBack: ()
     var from by remember(clip.file) { mutableFloatStateOf(clip.trimStartMs.toFloat()) }
     var to by remember(clip.file) { mutableFloatStateOf(clip.trimEndMs.toFloat()) }
     var center by remember(clip.file) { mutableFloatStateOf(clip.cropCenter) }
+    val path by produceState<CropPath?>(null, clip.file) { value = withContext(Dispatchers.IO) { CropPath.read(clip.path) } }
+    var follows by remember(clip.file) { mutableStateOf(clip.follows) }
     var playing by remember { mutableStateOf(true) }
     var aspect by remember { mutableFloatStateOf(9f / 16f) }
     var position by remember(clip.file) { mutableFloatStateOf(clip.trimStartMs.toFloat()) }
@@ -170,17 +176,32 @@ fun ClipScreen(clip: Clip, sessions: List<Session>, library: Library, onBack: ()
                     Modifier.fillMaxSize()
                         .clickable(onClickLabel = if (playing) stringResource(R.string.pause) else stringResource(R.string.play)) { if (playing) player.pause() else player.play() }
                         .pointerInput(clip.id, cropped) {
-                            if (cropped) detectVerticalDragGestures(onDragEnd = ::keep) { _, dy ->
+                            if (cropped) detectVerticalDragGestures(
+                                onDragStart = {
+                                    // Moved by hand: from now on it stays where it is put
+                                    path?.takeIf { follows }?.let { follows = false; center = it.at(position.toLong()).y; library.setFollows(clip.id, false) }
+                                },
+                                onDragEnd = ::keep,
+                            ) { _, dy ->
                                 center = (center + dy / size.height).coerceIn(part / 2, 1 - part / 2)
                             }
                         }
                         .semantics { contentDescription = hint },
                 ) {
                     if (cropped) {
-                        val top = (center - part / 2) * size.height
-                        val bottom = (center + part / 2) * size.height
-                        drawRect(Wall.copy(.72f), size = Size(size.width, top))
-                        drawRect(Wall.copy(.72f), Offset(0f, bottom), Size(size.width, size.height - bottom))
+                        val moving = path?.takeIf { follows }
+                        val middle = moving?.at(position.toLong()) ?: Pt(.5f, center)
+                        val halfWidth = (moving?.width ?: 1f) / 2
+                        val halfHeight = (moving?.height ?: part) / 2
+                        val top = (middle.y - halfHeight) * size.height
+                        val bottom = (middle.y + halfHeight) * size.height
+                        val left = (middle.x - halfWidth) * size.width
+                        val right = (middle.x + halfWidth) * size.width
+                        val dark = Wall.copy(.72f)
+                        drawRect(dark, size = Size(size.width, top))
+                        drawRect(dark, Offset(0f, bottom), Size(size.width, size.height - bottom))
+                        drawRect(dark, Offset(0f, top), Size(left, bottom - top))
+                        drawRect(dark, Offset(right, top), Size(size.width - right, bottom - top))
                     }
                 }
                 if (!playing) Icon(
@@ -193,6 +214,7 @@ fun ClipScreen(clip: Clip, sessions: List<Session>, library: Library, onBack: ()
             PlayerButtons(
                 playing, { if (playing) player.pause() else player.play() }, { position }, clip.durationMs,
                 speed, { speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.size] }, clip.muted, { library.setMuted(clip.id, !clip.muted) },
+                if (path != null) follows else null, { follows = it; library.setFollows(clip.id, it) },
             )
             Timeline(
                 clip.durationMs.toFloat(), from, to, { position }, pictures,

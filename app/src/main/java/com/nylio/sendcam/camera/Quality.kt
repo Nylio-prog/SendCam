@@ -7,10 +7,10 @@ import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.media.MediaRecorder
 
-/** Sizes are those of the camera, which lies on its side. mbPerMinute leaves some room, as the encoder does not hit its rate exactly. */
-enum class Quality(val title: String, val width: Int, val height: Int, val bitRate: Int, val mbPerMinute: Int) {
-    FullHd("Full HD", 1920, 1080, 15_000_000, 128),
-    Uhd("4K", 3840, 2160, 45_000_000, 384);
+/** Sizes are those of the camera, which lies on its side. mbPerMinute leaves some room, as the encoder does not hit its rate exactly. sharpZoom: how far a post can zoom in. */
+enum class Quality(val title: String, val width: Int, val height: Int, val bitRate: Int, val mbPerMinute: Int, val sharpZoom: Float) {
+    FullHd("Full HD", 1920, 1080, 15_000_000, 128, 1f),
+    Uhd("4K", 3840, 2160, 45_000_000, 384, 1.25f);
 
     companion object {
         fun of(name: String?) = entries.find { it.name == name } ?: FullHd

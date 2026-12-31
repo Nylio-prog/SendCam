@@ -193,4 +193,8 @@
     <string name="error_refused">SendCam doesn\'t support this phone\'s camera.</string>
     <string name="error_4k">4K isn\'t working on this camera. Choose Full HD in settings.</string>
     <string name="error_encoder">Recording stopped. Close and reopen the camera.</string>
+    <string name="follow">Follow</string>
+    <string name="follow_climber">Crop follows you</string>
+    <string name="sounds">Sounds</string>
+    <string name="sounds_text">When filming starts and when a climb is saved</string>
 </resources>

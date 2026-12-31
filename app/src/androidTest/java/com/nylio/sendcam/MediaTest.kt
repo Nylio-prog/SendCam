@@ -1,10 +1,12 @@
 package com.nylio.sendcam
 
+import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.nylio.sendcam.data.Albums
+import com.nylio.sendcam.data.CropPath
 import com.nylio.sendcam.data.Library
 import com.nylio.sendcam.data.cutVideo
 import com.nylio.sendcam.data.dateOf
@@ -12,6 +14,7 @@ import com.nylio.sendcam.data.importVideo
 import com.nylio.sendcam.data.readVideo
 import com.nylio.sendcam.data.saveForInstagram
 import com.nylio.sendcam.data.updateCopy
+import com.nylio.sendcam.detect.Pt
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
@@ -104,6 +107,39 @@ class MediaTest {
             assertTrue(runCatching { context.contentResolver.openFileDescriptor(copy, "r")!!.close() }.isFailure)
         } finally {
             library.setAlbums(before)
+            library.deleteClips(listOf(clip())).join()
+        }
+    }
+
+    /** Every picture of the export must show the part of the video where the path was at that moment. */
+    @Test fun cropFollowsThePath() = runBlocking<Unit> {
+        val library = Library.get(context)
+        val file = File(context.filesDir, "media/original.mp4").copyTo(File(library.folder, "follow_test.mp4"), true)
+        val path = CropPath(1.25f, 0, List(60) { Pt(.42f + .002f * it, .7f - .006f * it) })
+        path.write(File(library.folder, "follow_test.path"))
+        val id = library.addClip(library.newSession(), file, System.currentTimeMillis(), 6000, 1500, 5500, true, follows = true)
+        fun clip() = library.sessions.value!!.flatMap { it.clips }.single { it.id == id }
+        fun picture(ms: Long, set: MediaMetadataRetriever.() -> Unit) = MediaMetadataRetriever().run { set(); getFrameAtTime(ms * 1000, MediaMetadataRetriever.OPTION_CLOSEST)!!.also { release() } }
+        var saved: Uri? = null
+        try {
+            saved = saveForInstagram(context, clip())
+            for (ms in listOf(0L, 1500L, 3500L)) {
+                val got = Bitmap.createScaledBitmap(picture(ms) { setDataSource(context, saved) }, 64, 80, true)
+                val whole = picture(1500 + ms) { setDataSource(file.path) }
+                fun off(at: Pt): Long {
+                    val w = (whole.width * path.width).toInt(); val h = (whole.height * path.height).toInt()
+                    val part = Bitmap.createBitmap(whole, ((at.x * whole.width - w / 2).toInt()).coerceIn(0, whole.width - w), ((at.y * whole.height - h / 2).toInt()).coerceIn(0, whole.height - h), w, h)
+                    val want = Bitmap.createScaledBitmap(part, 64, 80, true)
+                    var sum = 0L
+                    for (x in 0 until 64) for (y in 0 until 80) sum += kotlin.math.abs(android.graphics.Color.green(got.getPixel(x, y)) - android.graphics.Color.green(want.getPixel(x, y)))
+                    return sum / (64 * 80)
+                }
+                val right = off(path.at(1500 + ms))
+                android.util.Log.i("MediaTest", "followed crop at $ms ms: off by $right, a still one by ${off(Pt(.5f, .5f))}")
+                assertTrue("picture at $ms ms differs by $right", right < 10)
+            }
+        } finally {
+            saved?.let { context.contentResolver.delete(it, null, null) }
             library.deleteClips(listOf(clip())).join()
         }
     }

@@ -193,4 +193,8 @@
     <string name="error_refused">SendCam ne prend pas en charge la caméra de ce téléphone.</string>
     <string name="error_4k">La 4K ne fonctionne pas avec cette caméra. Choisissez Full HD dans les réglages.</string>
     <string name="error_encoder">Le film s’est arrêté. Fermez et rouvrez la caméra.</string>
+    <string name="follow">Suivre</string>
+    <string name="follow_climber">Le cadre vous suit</string>
+    <string name="sounds">Sons</string>
+    <string name="sounds_text">Au début du film et quand une montée est enregistrée</string>
 </resources>

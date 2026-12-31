@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -20,10 +21,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -35,13 +39,18 @@ import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.core.view.children
 import com.nylio.sendcam.camera.Quality
+import com.nylio.sendcam.data.CropPath
 import com.nylio.sendcam.data.Library
+import com.nylio.sendcam.detect.Pt
 import com.nylio.sendcam.ui.ClipScreen
 import com.nylio.sendcam.ui.SendCamTheme
 import com.nylio.sendcam.ui.SettingsScreen
 import com.nylio.sendcam.ui.Timeline
 import com.nylio.sendcam.ui.precise
+import java.io.File
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -50,7 +59,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.io.File
 
 /** The timeline of the player and the album settings. Pictures of them go to app/build/screens. */
 @RunWith(RobolectricTestRunner::class)
@@ -157,6 +165,7 @@ class PlayerScreensTest {
         rule.onNodeWithContentDescription("Pause").assertExists()
         rule.onNodeWithText("Clip 0:12.0").assertExists()
         rule.onNodeWithText("Delete the rest").assertExists()
+        rule.onNodeWithContentDescription("Crop follows you").assertDoesNotExist() // the movements of this clip are not known
         picture("player")
         rule.onNodeWithText("1×").performClick()
         rule.mainClock.advanceTimeBy(100)
@@ -168,6 +177,44 @@ class PlayerScreensTest {
         val end = System.currentTimeMillis() + 5000
         while (!library.sessions.value!!.single().clips.single().muted && System.currentTimeMillis() < end) Thread.sleep(5)
         assertTrue(library.sessions.value!!.single().clips.single().muted)
+    }
+
+    @Test fun cropFollowsUntilItIsMovedByHand() {
+        val library = Library(app)
+        val file = File(library.folder, "b.mp4").apply { writeText("video") }
+        CropPath(1.25f, 0, List(240) { Pt(.5f, .65f - .0015f * it) }).write(File(library.folder, "b.path"))
+        val id = library.addClip(library.newSession(), file, System.currentTimeMillis(), 24_000, 5000, 17_000, true)
+        fun clip() = library.sessions.value!!.single().clips.single()
+        fun wait(what: () -> Boolean) {
+            val end = System.currentTimeMillis() + 5000
+            while (!what() && System.currentTimeMillis() < end) { Thread.sleep(5); rule.mainClock.advanceTimeBy(50) }
+            assertTrue(what())
+        }
+        runBlocking { library.setSaved(id, "content://x").join() }
+        rule.mainClock.autoAdvance = false
+        show { library.sessions.collectAsState().value!!.let { all -> ClipScreen(all.single().clips.single(), all, library) { } } }
+        val switch = rule.onNodeWithContentDescription("Crop follows you")
+        wait { rule.onAllNodesWithContentDescription("Crop follows you").fetchSemanticsNodes().isNotEmpty() }
+        switch.assertIsOff().performClick()
+        wait { clip().follows }
+        assertEquals("has to be saved for Instagram again", null, clip().savedUri)
+        rule.mainClock.advanceTimeBy(200)
+        switch.assertIsOn()
+        picture("player_follows")
+        rule.onNodeWithContentDescription("Video. Drag up or down to move the 4:5 crop.").performTouchInput { swipe(center, center + Offset(0f, 60f), 200) }
+        wait { !clip().follows }
+        wait { clip().cropCenter > .55f } // from where it was at 5 s, .575, a little down
+        rule.mainClock.advanceTimeBy(200)
+        switch.assertIsOff()
+    }
+
+    @Test fun soundsCanBeTurnedOff() {
+        val library = Library(app)
+        assertTrue(library.sounds.value && !library.follows.value)
+        show { SettingsScreen(library) {} }
+        rule.onNodeWithText("Sounds").performScrollTo().performClick()
+        library.setFollows(true)
+        restarted().let { assertFalse(it.sounds.value); assertTrue(it.follows.value) }
     }
 
     @Test fun qualityCanBeChosen() {

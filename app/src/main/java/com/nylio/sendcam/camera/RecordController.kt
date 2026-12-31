@@ -10,6 +10,7 @@ import com.nylio.sendcam.data.Library
 import com.nylio.sendcam.data.Look
 import com.nylio.sendcam.data.cropCenterFor
 import com.nylio.sendcam.data.decision
+import com.nylio.sendcam.data.follow
 import com.nylio.sendcam.data.makeThumb
 import com.nylio.sendcam.detect.BodyFinder
 import com.nylio.sendcam.detect.Climb
@@ -32,6 +33,7 @@ data class Saved(val clipId: Long, val isSend: Boolean, val rescued: Boolean = f
 
 data class RecordState(
     val people: List<Person> = emptyList(),
+    val climber: Person? = null, // which of them
     val ready: Boolean = false, // the climber stands in front of the wall
     val filming: Boolean = false, // a climb was detected and is being written
     val byHand: Boolean = false,
@@ -50,16 +52,21 @@ class RecordController(
     private val createFinder: () -> PeopleFinder = { BodyFinder(context) },
 ) {
     private val library = Library.get(context)
-    private val recorder = Recorder(context, ::onPicture, library.rewindMinutes.value, library.quality.value) { message -> _state.update { it.copy(error = message) } }
+    private val quality = library.quality.value
+    private val recorder = Recorder(context, ::onPicture, library.rewindMinutes.value, quality) { message -> _state.update { it.copy(error = message) } }
     private val _state = MutableStateFlow(RecordState())
     val state: StateFlow<RecordState> = _state
+    private val cues = Cues(context)
     private var released = false
 
     // Only touched on the analysis thread
     private var finder: PeopleFinder? = null
     private var detector: ClimbDetector? = ClimbDetector()
     private var ending: Climb? = null // over, still filming the seconds after it
-    private val looks = ArrayDeque<Pair<Double, List<Person>>>() // what was found, for as long as the climb and the seconds before it
+    private var byHandSince = 0.0
+
+    private class Seen(val t: Double, val people: List<Person>, val climber: Person?)
+    private val looks = ArrayDeque<Seen>() // what was found, for as long as the climb and the seconds before it
 
     fun start(surface: Surface, zoom: Float) {
         library.filming.value = true
@@ -92,7 +99,7 @@ class RecordController(
             }
             ending = null
             detector = ClimbDetector()
-            _state.update { it.copy(filming = false, byHand = false, ready = false, people = emptyList()) }
+            _state.update { it.copy(filming = false, byHand = false, ready = false, people = emptyList(), climber = null) }
             done.countDown()
         }
         done.await(2, java.util.concurrent.TimeUnit.SECONDS)
@@ -106,6 +113,11 @@ class RecordController(
         released = true
         recorder.analysisHandler.post { finder?.close(); finder = null }
         recorder.release()
+        cues.release()
+    }
+
+    private fun play(cue: Cue) {
+        if (library.sounds.value) recorder.hideSound(cues.play(cue))
     }
 
     /** How much of the last minutes can be saved. Null if the phone is too full to keep them. */
@@ -143,6 +155,7 @@ class RecordController(
 
     fun startByHand() = recorder.analysisHandler.post {
         if (_state.value.filming) return@post
+        byHandSince = System.nanoTime() / 1e9
         beginFile(System.nanoTime() / 1000 - 1_000_000)
         _state.update { it.copy(byHand = true, filming = true, filmingSinceMs = System.currentTimeMillis(), saved = null) }
     }
@@ -164,18 +177,24 @@ class RecordController(
             detector = null
             return
         }
-        _state.update { it.copy(people = people) }
-        if (_state.value.byHand) return
-        looks += t to people
-        val since = (ending ?: d.climb)?.start ?: t
-        while (looks.first().first < since - KEPT_BEFORE || looks.size > MOST_LOOKS) looks.removeFirst()
+        val event = d.step(t, people)
+        _state.update { it.copy(people = people, climber = d.climber) }
+        looks += Seen(t, people, d.climber)
+        val byHand = _state.value.byHand
+        val since = if (byHand) byHandSince else (ending ?: d.climb)?.start ?: t
+        while (looks.first().t < since - KEPT_BEFORE || looks.size > MOST_LOOKS) looks.removeFirst()
+        if (byHand) { // only to know who the climber is
+            if (event == Event.END) d.nextClimb()
+            return
+        }
 
-        when (d.step(t, people)) {
+        when (event) {
             Event.START -> {
                 ending?.let(::save)
                 ending = null
                 beginFile(((d.climb!!.start - SPARE_BEFORE) * 1e6).toLong())
                 _state.update { it.copy(filming = true, filmingSinceMs = System.currentTimeMillis()) }
+                play(Cue.START)
             }
             Event.END -> ending = d.nextClimb()
             Event.CANCEL -> if (ending == null) {
@@ -187,7 +206,7 @@ class RecordController(
         _state.update { it.copy(ready = d.ready) }
         ending?.let {
             if (t >= maxOf(it.end + library.habits.after, library.habits.trim(it).second) + SPARE_AFTER) {
-                save(it)
+                save(it, sound = true)
                 ending = null
             }
         }
@@ -200,7 +219,7 @@ class RecordController(
     private fun discard() = recorder.finishClip { it?.file?.delete() }
 
     /** climb is null when it was filmed by hand. */
-    private fun save(climb: Climb?) {
+    private fun save(climb: Climb?, sound: Boolean = false) {
         _state.update { it.copy(filming = false, byHand = false) }
         val seen = looks.toList()
         val trim = climb?.let(library.habits::trim)
@@ -213,16 +232,22 @@ class RecordController(
             val to = maxOf(trim?.let { inFile(it.second) } ?: length, from + 500).coerceAtMost(length)
             val picture = climb?.let { inFile(if (it.topAt.isNaN()) it.end - 0.5 else minOf(it.topAt + 0.5, it.end)) } ?: (length / 2)
             val takenAt = System.currentTimeMillis() - (System.nanoTime() / 1000 - rec.startUs) / 1000
+            val begin = rec.startUs / 1e6
+            val inClip = seen.filter { it.t >= begin }
+            fun ms(look: Seen) = ((look.t - begin) * 1000).toLong()
             background.launch {
+                if (sound) play(if (send) Cue.SEND else Cue.ATTEMPT)
                 runCatching { makeThumb(rec.file, picture) }
+                val path = runCatching { follow(inClip.map { ms(it) to it.climber }, quality.sharpZoom, from..to) }.getOrNull()
+                path?.runCatching { write(File(rec.file.parentFile, rec.file.nameWithoutExtension + ".path")) }
                 val id = library.addClip(
                     sessionId, rec.file, takenAt, length, from, to,
                     isSend = send, unsure = climb?.result == Result.LOST,
                     cropCenter = climb?.let { cropCenterFor(it.topY.toFloat(), it.groundY.toFloat()) } ?: 0.5f,
+                    follows = path != null && library.follows.value,
                 )
                 if (climb != null) {
-                    val begin = rec.startUs / 1e6
-                    library.remember(id, decision(climb, begin, from, to), seen.filter { it.first >= begin }.map { (t, people) -> Look(((t - begin) * 1000).toLong(), people) })
+                    library.remember(id, decision(climb, begin, from, to), inClip.map { Look(ms(it), it.people) })
                 }
                 _state.update { it.copy(saved = Saved(id, send)) }
             }

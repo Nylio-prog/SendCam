@@ -43,8 +43,12 @@ data class Clip(
     val muted: Boolean, // plays and is saved without sound
     val copyUri: String?, // the full copy in the gallery, made by itself
     val copyPending: Int, // NO_COPY, COPY or REFRESH_COPY
+    val follows: Boolean, // the 4:5 crop moves with the climber, along the path
 ) {
     val thumb get() = File(file.parentFile, file.nameWithoutExtension + ".jpg")
+
+    /** How the crop moves if it follows the climber. Only for climbs whose movements the app saw. */
+    val path get() = File(file.parentFile, file.nameWithoutExtension + ".path")
     val lengthMs get() = trimEndMs - trimStartMs
 
     /** Time until this attempt is deleted, if old attempts are. */
@@ -127,6 +131,26 @@ class Library internal constructor(context: Context) {
         _quality.value = quality
     }
 
+    private val _follows = MutableStateFlow(settings.getBoolean(FOLLOW, false))
+
+    /** The crop of new clips follows the climber. */
+    val follows: StateFlow<Boolean> = _follows
+
+    fun setFollows(on: Boolean) {
+        settings.edit().putBoolean(FOLLOW, on).apply()
+        _follows.value = on
+    }
+
+    private val _sounds = MutableStateFlow(settings.getBoolean(SOUNDS, true))
+
+    /** Short sounds when filming starts and when a climb is saved. */
+    val sounds: StateFlow<Boolean> = _sounds
+
+    fun setSounds(on: Boolean) {
+        settings.edit().putBoolean(SOUNDS, on).apply()
+        _sounds.value = on
+    }
+
     /** How the user likes clips trimmed, learned from the ones they changed. */
     @Volatile var habits = Habits()
         private set
@@ -166,7 +190,7 @@ class Library internal constructor(context: Context) {
             long("id"), long("session_id"), File(folder, text("file")), long("taken_at"), long("duration"),
             long("trim_start"), long("trim_end"), long("is_send") == 1L, long("unsure") == 1L, long("imported") == 1L,
             c.getFloat(c.getColumnIndexOrThrow("crop_center")), text("saved_uri"),
-            long("attempt_since"), long("muted") == 1L, text("copy_uri"), long("copy_pending").toInt(),
+            long("attempt_since"), long("muted") == 1L, text("copy_uri"), long("copy_pending").toInt(), long("follows") == 1L,
         )
     }
 
@@ -178,7 +202,7 @@ class Library internal constructor(context: Context) {
 
     fun addClip(
         sessionId: Long, file: File, takenAt: Long, durationMs: Long, trimStartMs: Long, trimEndMs: Long,
-        isSend: Boolean, unsure: Boolean = false, imported: Boolean = false, cropCenter: Float = 0.5f,
+        isSend: Boolean, unsure: Boolean = false, imported: Boolean = false, cropCenter: Float = 0.5f, follows: Boolean = false,
     ): Long {
         val id = db.writableDatabase.insert(
             "clip", null,
@@ -186,7 +210,7 @@ class Library internal constructor(context: Context) {
                 put("session_id", sessionId); put("file", file.name); put("taken_at", takenAt)
                 put("duration", durationMs); put("trim_start", trimStartMs); put("trim_end", trimEndMs)
                 put("is_send", isSend); put("unsure", unsure); put("imported", imported); put("crop_center", cropCenter)
-                put("attempt_since", System.currentTimeMillis())
+                put("attempt_since", System.currentTimeMillis()); put("follows", follows)
                 put("copy_pending", if (!imported && _albums.value.of(isSend) != null) COPY else NO_COPY) // imported ones are in the gallery already
             },
         )
@@ -287,9 +311,11 @@ class Library internal constructor(context: Context) {
     suspend fun cut(clip: Clip, cutter: (File, File, Long, Long) -> Cut = ::cutVideo): Boolean = scope.async(Dispatchers.IO) {
         val new = File(folder, "cut_${System.nanoTime()}.mp4")
         val thumb = File(folder, new.nameWithoutExtension + ".jpg")
+        val path = File(folder, new.nameWithoutExtension + ".path")
         val used = runCatching {
             val cut = cutter(clip.file, new, clip.trimStartMs, clip.trimEndMs)
             if (clip.thumb.exists()) clip.thumb.copyTo(thumb, true)
+            CropPath.read(clip.path)?.shifted(cut.startMs - clip.trimStartMs)?.write(path)
             db.writableDatabase.update(
                 "clip",
                 ContentValues().apply {
@@ -300,7 +326,7 @@ class Library internal constructor(context: Context) {
                 arrayOf("${clip.id}", clip.file.name, "${clip.trimStartMs}", "${clip.trimEndMs}"),
             ) > 0 && true.also { chosen(clip.id, ", shift=shift+?", cut.startMs - clip.trimStartMs) }
         }.onFailure { Log.e("Library", "cut ${clip.id}", it) }.getOrDefault(false)
-        if (used) { clip.file.delete(); clip.thumb.delete() } else { new.delete(); thumb.delete() }
+        if (used) { clip.file.delete(); clip.thumb.delete(); clip.path.delete() } else { new.delete(); thumb.delete(); path.delete() }
         reload()
         used
     }.await()
@@ -310,6 +336,9 @@ class Library internal constructor(context: Context) {
         reload()
         copyLater()
     }
+
+    /** The crop follows the climber, or stays where the user put it. Only for Instagram: the copy in the gallery shows the whole picture. */
+    fun setFollows(id: Long, on: Boolean) = edit(listOf(id)) { put("follows", on); putNull("saved_uri") }
 
     /** From now on. Clips that exist already stay where they are. */
     fun setAlbums(albums: Albums) {
@@ -382,6 +411,7 @@ class Library internal constructor(context: Context) {
         old.forEach {
             if (!it.file.delete() && it.file.exists()) return@forEach // try again next time
             it.thumb.delete()
+            it.path.delete()
             db.writableDatabase.beginTransaction()
             try {
                 db.writableDatabase.execSQL("UPDATE session SET deleted_attempts = deleted_attempts + 1 WHERE id=?", arrayOf(it.sessionId))
@@ -402,9 +432,10 @@ class Library internal constructor(context: Context) {
         db.writableDatabase.delete("clip", "id=?", arrayOf("${clip.id}"))
         clip.file.delete()
         clip.thumb.delete()
+        clip.path.delete()
     }
 
-    private class Db(context: Context) : SQLiteOpenHelper(context, "library.db", null, 4) {
+    private class Db(context: Context) : SQLiteOpenHelper(context, "library.db", null, 5) {
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL("CREATE TABLE session (id INTEGER PRIMARY KEY, started_at INTEGER NOT NULL, deleted_attempts INTEGER NOT NULL DEFAULT 0)")
             db.execSQL(
@@ -413,7 +444,7 @@ class Library internal constructor(context: Context) {
                     "trim_end INTEGER NOT NULL, is_send INTEGER NOT NULL, unsure INTEGER NOT NULL, " +
                     "imported INTEGER NOT NULL, crop_center REAL NOT NULL, saved_uri TEXT, " +
                     "attempt_since INTEGER NOT NULL DEFAULT 0, muted INTEGER NOT NULL DEFAULT 0, copy_uri TEXT, " +
-                    "copy_pending INTEGER NOT NULL DEFAULT 0)",
+                    "copy_pending INTEGER NOT NULL DEFAULT 0, follows INTEGER NOT NULL DEFAULT 0)",
             )
             createClimbs(db)
         }
@@ -441,6 +472,7 @@ class Library internal constructor(context: Context) {
                 db.execSQL("ALTER TABLE clip ADD COLUMN copy_pending INTEGER NOT NULL DEFAULT 0")
             }
             if (oldVersion < 4) createClimbs(db)
+            if (oldVersion < 5) db.execSQL("ALTER TABLE clip ADD COLUMN follows INTEGER NOT NULL DEFAULT 0")
         }
     }
 
@@ -449,6 +481,8 @@ class Library internal constructor(context: Context) {
         private const val DELETE_ATTEMPTS = "delete_attempts"
         private const val QUALITY = "quality"
         private const val REWIND = "rewind_minutes"
+        private const val FOLLOW = "follow"
+        private const val SOUNDS = "sounds"
         private const val SENDS = "album_sends"
         private const val ATTEMPTS = "album_attempts"
         private const val INSTAGRAM = "album_instagram"
