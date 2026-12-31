@@ -21,7 +21,8 @@ class Config:
     # standing on the ground
     straight: float = 1.3  # hips to feet, in torsos: more than this is a straight leg
     steady: float = 0.8  # stood still for this long = the feet show where the ground is
-    band: float = 0.025  # feet move less than this when standing still
+    band: float = 0.018  # feet move less than this when standing still
+    smaller: float = 1.5  # stands still with a torso this much smaller than where the ground was learned: had not arrived yet
     memory: float = 10.0  # the ground is forgotten after this long
     # start
     rise: float = 0.28  # feet this many torsos above the ground are off it
@@ -36,7 +37,7 @@ class Config:
     tucked: int = 3  # after this many such pictures
     reached: int = 5  # both hands were up at the shoulders in fewer pictures: walked around
     # end
-    land: float = 0.15  # feet less than this many torsos above the ground are back on it
+    land: float = 0.2  # feet less than this many torsos above the ground are back on it
     on: float = 0.5  # for this long
     fallen: float = 0.5  # out of sight for this long: look for the climber on the ground
     lost: float = 8.0  # give up only after this long without seeing the climber
@@ -205,13 +206,17 @@ class Detector:
             self.ground = (*s[:3], t)
         return None
 
+    def _grounded(self, b):
+        c, (foot, torso) = self.cfg, self.ground[:2]
+        return b.foot > foot - c.land * torso
+
     def _climbing(self, t, bodies):
         c = self.cfg
         foot, torso, hip = self.ground[:3]
         b = self._nearest(bodies)
         if b is None and t - self.seen > c.fallen:
             # a fast fall can hide the climber: whoever stands on the ground now is the climber
-            b = max((b for b in bodies if b.foot > foot - c.land * torso), key=lambda b: b.torso, default=None)
+            b = max((b for b in bodies if self._grounded(b)), key=lambda b: b.torso, default=None)
         if b is None:
             return self._end(self.seen, "lost") if t - self.seen > c.lost else None
         self.hip, self.torso, self.seen = b.hip, b.torso, t
@@ -222,7 +227,7 @@ class Detector:
             self.reached += 1
         if self.climbed < c.tucked:
             s = self._standing(t, b, c.settle)
-            if s and hip - s[2] < c.together * max(foot - s[0], 0.0):
+            if s and (hip - s[2] < c.together * max(foot - s[0], 0.0) or s[1] * c.smaller < torso):
                 self._wait((*s[:3], t))
                 return "cancel"
         if self.high.update(t, b.hand < c.top) >= c.hold - 1e-6:
@@ -231,7 +236,7 @@ class Detector:
         if self.best.update(t, b.hand < self.climb.top_y - 0.03) >= 0.3 - 1e-6:
             self.climb.top_at, self.climb.top_y = self.best.since, b.hand
             self.best = _Timer(c.gap)
-        if self.on.update(t, b.foot > foot - c.land * torso) >= c.on - 1e-6:
+        if self.on.update(t, self._grounded(b)) >= c.on - 1e-6:
             return self._end(self.on.since, "attempt")
         return None
 
@@ -246,12 +251,12 @@ class Detector:
 
     def _landed(self, end):
         """The first moment on the mat, looking back from the end: a climber who rolls over has the feet in the air again."""
-        c, (foot, torso, hip) = self.cfg, self.ground[:3]
+        c, (_, torso, hip) = self.cfg, self.ground[:3]
         first = end
         for t, b in reversed(self.past):
             if t > end:
                 continue
-            if b.foot > foot - c.land * torso or b.hip[1] > hip + c.sunk * torso:
+            if self._grounded(b) or b.hip[1] > hip + c.sunk * torso:
                 first = t
             elif first - t > c.gap:
                 break

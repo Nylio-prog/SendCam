@@ -1,6 +1,6 @@
 """How the detector copes with worse conditions than the recordings: other framing, noise, missed people.
 
-Usage: python stress.py [full|lite|phone]
+Usage: python stress.py [rtm|fill|full|lite|phone]
 """
 import sys
 import numpy as np

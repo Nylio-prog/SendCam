@@ -7,7 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.nylio.sendcam.detect.ClimbDetector
 import com.nylio.sendcam.detect.Event
-import com.nylio.sendcam.detect.PoseFinder
+import com.nylio.sendcam.detect.BestFinder
 import com.nylio.sendcam.detect.look
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,7 +33,7 @@ class ReplayTest {
 
     @Test fun climbs() {
         check(videos.isNotEmpty()) { "push the recordings first" }
-        for (video in videos) PoseFinder(context).use { finder ->
+        for (video in videos) BestFinder(context).use { finder ->
             val detector = ClimbDetector()
             val times = mutableListOf<Long>()
             val found = mutableListOf<String>()
@@ -51,7 +51,7 @@ class ReplayTest {
             // what the phone sees, for prototype/evaluate.py (tools/pull_poses.sh)
             File(context.getExternalFilesDir(null), "${video.nameWithoutExtension}.csv").writeText("$poses")
             times.sort()
-            Log.i("Replay", "${video.name}: $found, pose ${times[times.size / 2]} ms, slowest 5% ${times[times.size * 95 / 100]} ms")
+            Log.i("Replay", "${video.name}: $found, ${if (finder.isBetter) "RTMPose" else "MediaPipe"}, pose ${times[times.size / 2]} ms, slowest 5% ${times[times.size * 95 / 100]} ms")
         }
     }
 }

@@ -11,12 +11,12 @@ import com.nylio.sendcam.data.Look
 import com.nylio.sendcam.data.cropCenterFor
 import com.nylio.sendcam.data.decision
 import com.nylio.sendcam.data.makeThumb
+import com.nylio.sendcam.detect.BestFinder
 import com.nylio.sendcam.detect.Climb
 import com.nylio.sendcam.detect.ClimbDetector
 import com.nylio.sendcam.detect.Event
 import com.nylio.sendcam.detect.PeopleFinder
 import com.nylio.sendcam.detect.Person
-import com.nylio.sendcam.detect.PoseFinder
 import com.nylio.sendcam.detect.Result
 import com.nylio.sendcam.detect.look
 import java.io.File
@@ -48,7 +48,7 @@ data class RecordState(
 class RecordController(
     private val context: Context,
     private val sessionId: Long,
-    private val createFinder: () -> PeopleFinder = { PoseFinder(context) },
+    private val createFinder: () -> PeopleFinder = { BestFinder(context) },
 ) {
     private val library = Library.get(context)
     private val recorder = Recorder(context, ::onPicture, library.rewindMinutes.value, library.quality.value) { message -> _state.update { it.copy(error = message) } }

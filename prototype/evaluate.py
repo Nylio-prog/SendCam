@@ -1,4 +1,4 @@
-"""Detector against recordings annotated by eye. Usage: python evaluate.py [full|lite|phone|mine]
+"""Detector against recordings annotated by eye. Usage: python evaluate.py [rtm|fill|full|lite|phone|mine]
 "phone" uses the poses found by the phone itself: run ReplayTest, then tools/pull_poses.sh.
 "mine": climbs filmed with the app (tools/pull_moves.sh), compared with what it decided then and the user's send or attempt.
 

@@ -1,0 +1,158 @@
+package com.nylio.sendcam.detect
+
+import kotlin.math.floor
+import kotlin.math.max
+import kotlin.math.min
+
+/** A picture as rows of ARGB numbers. */
+class Picture(val width: Int, val height: Int, val pixels: IntArray)
+
+/** left, top, right, bottom in pixels of the picture. */
+data class Box(val left: Float, val top: Float, val right: Float, val bottom: Float) {
+    private val area get() = (right - left) * (bottom - top)
+
+    fun moved(x: Float, y: Float) = Box(left + x, top + y, right + x, bottom + y)
+
+    /** Shared area, as a fraction of the area of both together. */
+    fun overlap(o: Box): Float {
+        val shared = max(min(right, o.right) - max(left, o.left), 0f) * max(min(bottom, o.bottom) - max(top, o.top), 0f)
+        return shared / max(area + o.area - shared, 1e-6f)
+    }
+}
+
+/** The 26 points of RTMPose in pixels of the picture, and how sure the model is about each. */
+class Body(val x: FloatArray, val y: FloatArray, val score: FloatArray) {
+    /** How sure it is that this is a person: the mean of the points without the head. */
+    val sure = TRUNK_AND_LIMBS.map { score[it] }.average().toFloat()
+
+    /** Around the points that were found. Null if there are too few. */
+    val box: Box? = score.indices.filter { score[it] > SEEN }.takeIf { it.size >= 6 }?.let { s ->
+        Box(s.minOf { x[it] }, s.minOf { y[it] }, s.maxOf { x[it] }, s.maxOf { y[it] })
+    }
+
+    /** The 33 points of MediaPipe, which the detector uses. The ones RTMPose does not have are at the left hip. */
+    fun toPerson(width: Int, height: Int) = Person(List(33) { i -> (AT[i] ?: 11).let { Pt(x[it] / width, y[it] / height) } })
+
+    companion object {
+        const val SEEN = 0.3f
+        val TRUNK_AND_LIMBS = intArrayOf(5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21, 24, 25)
+        private val AT = mapOf(
+            0 to 0, 7 to 3, 8 to 4, 11 to 5, 12 to 6, 13 to 7, 14 to 8, 15 to 9, 16 to 10, 23 to 11, 24 to 12, 25 to 13, 26 to 14,
+            27 to 15, 28 to 16, 29 to 24, 30 to 25, 31 to 20, 32 to 21,
+        )
+    }
+}
+
+/**
+ * Follows people with a model that needs to know where they are. A person finder says so now and then. In between,
+ * the body is looked for where it was heading in the picture before, so that a fast fall does not lose it.
+ *
+ * Same logic as prototype/sendcam/rtm.py, where it is measured on real videos. Keep both in step.
+ */
+class Tracker(private val pose: (Picture, Box) -> Body, private val people: (Picture) -> List<Box>) {
+    private class Someone(val body: Body, val box: Box, val moveX: Float = 0f, val moveY: Float = 0f, val lost: Int = 0)
+
+    private var known = emptyList<Someone>()
+    private var count = 0
+
+    /** The body around here, looked at again when the box was not well placed. Null if nobody is there. */
+    private fun look(picture: Picture, box: Box): Body? {
+        var body = pose(picture, box)
+        if (body.sure < GOOD) body.box?.let { b -> pose(picture, b).let { if (it.sure > body.sure) body = it } }
+        return body.takeIf { it.box != null && it.sure > SURE }
+    }
+
+    /** Everybody in the picture, the ones followed the longest first. */
+    fun find(picture: Picture): List<Body> {
+        var now = mutableListOf<Someone>()
+        for (s in known) {
+            val dx = s.moveX * SPEED
+            val dy = s.moveY * SPEED
+            val seen = look(picture, s.box.moved(dx, dy))
+            if (seen != null) {
+                if (now.any { it.lost == 0 && seen.box!!.overlap(it.box) >= 0.5f }) continue
+                val both = Body.TRUNK_AND_LIMBS.filter { seen.score[it] > Body.SEEN && s.body.score[it] > Body.SEEN }
+                now += if (both.isEmpty() || s.lost > 0) Someone(seen, seen.box!!)
+                else Someone(seen, seen.box!!, median(both.map { seen.x[it] - s.body.x[it] }), median(both.map { seen.y[it] - s.body.y[it] }))
+            } else if (s.lost < PATIENCE) {
+                now += Someone(s.body, s.box.moved(dx, dy), s.moveX, s.moveY, s.lost + 1)
+            }
+        }
+        if (count++ % EVERY == 0 || now.all { it.lost > 0 }) for (b in people(picture)) {
+            val there = now.filter { it.lost == 0 }
+            if (there.size >= MOST || there.any { b.overlap(it.box) >= 0.3f }) continue
+            val seen = look(picture, b) ?: continue
+            if (there.any { seen.box!!.overlap(it.box) >= 0.5f }) continue
+            now = now.filterTo(mutableListOf()) { it.lost == 0 || seen.box!!.overlap(it.box) <= 0.1f }
+            now += Someone(seen, seen.box!!)
+        }
+        known = now
+        return now.filter { it.lost == 0 }.map { it.body }
+    }
+
+    private fun median(v: List<Float>) = v.sorted().let { (it[(it.size - 1) / 2] + it[it.size / 2]) / 2 }
+
+    private companion object {
+        const val EVERY = 10 // pictures between two looks for new people
+        const val SURE = 0.4f // less than this is nobody
+        const val GOOD = 0.6f // less than this: look again with a better box
+        const val MOST = 3
+        const val PATIENCE = 5 // pictures to go on looking for somebody lost
+        const val SPEED = 0.8f // how much of the last movement goes on
+    }
+}
+
+/** What RTMPose is given and what it answers: a part of the picture, and for each point how likely each column and row is. */
+object PoseImage {
+    const val WIDTH = 192
+    const val HEIGHT = 256
+    private const val AROUND = 1.25f // the part shown is this much larger than the person
+    private val MEAN = floatArrayOf(123.675f, 116.28f, 103.53f)
+    private val STD = floatArrayOf(58.395f, 57.12f, 57.375f)
+
+    private fun scale(b: Box) = min(WIDTH / max(b.right - b.left, 1f), HEIGHT / max(b.bottom - b.top, 1f)) / AROUND
+
+    /** Fills to with the part around the box: all red, then all green, then all blue. Black outside of the picture. */
+    fun fill(p: Picture, b: Box, to: FloatArray) {
+        val k = 1 / scale(b)
+        val x0 = (b.left + b.right) / 2 - WIDTH / 2 * k
+        val y0 = (b.top + b.bottom) / 2 - HEIGHT / 2 * k
+        val size = WIDTH * HEIGHT
+        for (row in 0 until HEIGHT) {
+            val y = y0 + row * k
+            val top = floor(y).toInt()
+            val fy = y - top
+            for (column in 0 until WIDTH) {
+                val x = x0 + column * k
+                val left = floor(x).toInt()
+                val fx = x - left
+                val a = p.at(left, top)
+                val c = p.at(left + 1, top)
+                val d = p.at(left, top + 1)
+                val e = p.at(left + 1, top + 1)
+                val i = row * WIDTH + column
+                for (color in 0..2) {
+                    val s = 16 - 8 * color
+                    val upper = (a shr s and 255) * (1 - fx) + (c shr s and 255) * fx
+                    val lower = (d shr s and 255) * (1 - fx) + (e shr s and 255) * fx
+                    to[color * size + i] = (upper * (1 - fy) + lower * fy - MEAN[color]) / STD[color]
+                }
+            }
+        }
+    }
+
+    private fun Picture.at(x: Int, y: Int) = if (x < 0 || y < 0 || x >= width || y >= height) 0 else pixels[y * width + x]
+
+    /** The most likely column and row of each point, two steps per pixel. */
+    fun read(columns: Array<FloatArray>, rows: Array<FloatArray>, b: Box): Body {
+        val k = scale(b)
+        fun best(v: FloatArray): Int { var m = 0; for (i in v.indices) if (v[i] > v[m]) m = i; return m }
+        val x = columns.map(::best)
+        val y = rows.map(::best)
+        return Body(
+            FloatArray(x.size) { (x[it] / 2f - WIDTH / 2) / k + (b.left + b.right) / 2 },
+            FloatArray(y.size) { (y[it] / 2f - HEIGHT / 2) / k + (b.top + b.bottom) / 2 },
+            FloatArray(x.size) { min(columns[it][x[it]], rows[it][y[it]]) },
+        )
+    }
+}

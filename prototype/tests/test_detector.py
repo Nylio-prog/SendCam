@@ -77,3 +77,12 @@ def test_hidden_climber_keeps_filming():
 
 def test_someone_else_on_the_wall_does_not_start():
     assert play((10, MIDDLE), (5, TOP), (5, MIDDLE)) == []
+
+
+def test_slow_walk_to_the_wall_is_dropped_and_the_climb_found():
+    """The ground is learned too early, close to the phone. Whoever then stands still much further away had not arrived yet."""
+    far = [person(0.655, 0.16, 0.7, size=2 - i / 16) for i in range(17)]  # the feet rise, the hips a little too
+    for i, p in enumerate(far):
+        far[i] = person(0.72 - i / 250, 0.16, 0.7, size=2 - i / 16)
+    (c,) = play((1, far[0]), *((0.1, p) for p in far), (3, STANDING), *UP[1:], (2, FALLEN))
+    assert c.result == "attempt" and abs(c.start - 5.7) < 0.2

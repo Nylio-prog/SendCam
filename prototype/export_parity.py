@@ -5,7 +5,7 @@ from evaluate import load
 from sendcam.detector import run
 
 os.makedirs("../data/parity", exist_ok=True)
-for m in ("full", "fill", "lite", "phone"):
+for m in ("rtm", "full", "fill", "lite", "phone"):
     for name, times, poses, _ in load(m):
         # rounded like the file, so that both sides see the same numbers
         t = [float(f"{x:.4f}") for x in times]

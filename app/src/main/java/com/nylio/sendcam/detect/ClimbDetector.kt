@@ -29,7 +29,8 @@ data class DetectorConfig(
     val aspect: Double = 9.0 / 16,
     val straight: Double = 1.3,
     val steady: Double = 0.8,
-    val band: Double = 0.025,
+    val band: Double = 0.018,
+    val smaller: Double = 1.5,
     val memory: Double = 10.0,
     val rise: Double = 0.28,
     val off: Double = 0.4,
@@ -41,7 +42,7 @@ data class DetectorConfig(
     val up: Double = 0.5,
     val tucked: Int = 3,
     val reached: Int = 5,
-    val land: Double = 0.15,
+    val land: Double = 0.2,
     val on: Double = 0.5,
     val fallen: Double = 0.5,
     val lost: Double = 8.0,
@@ -227,7 +228,7 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
         if (b.hand < b.shoulder + 0.5 * b.torso) reached++
         if (climbed < cfg.tucked) {
             val s = standing(t, b, cfg.settle)?.first
-            if (s != null && g.hip - s.hip < cfg.together * maxOf(g.foot - s.foot, 0.0)) {
+            if (s != null && (g.hip - s.hip < cfg.together * maxOf(g.foot - s.foot, 0.0) || s.torso * cfg.smaller < g.torso)) {
                 waitFor(s) // only walked to the wall
                 return Event.CANCEL
             }

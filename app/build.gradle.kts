@@ -1,4 +1,5 @@
 import java.net.URI
+import java.util.zip.ZipInputStream
 
 plugins {
     id("com.android.application")
@@ -15,8 +16,8 @@ android {
         applicationId = "com.nylio.sendcam"
         minSdk = 29
         targetSdk = 35
-        versionCode = 12
-        versionName = "0.12.0"
+        versionCode = 13
+        versionName = "0.13.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += "arm64-v8a" }
     }
@@ -37,10 +38,10 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.all { it.maxParallelForks = 2 }
     }
-    androidResources { noCompress += "task" }
+    androidResources { noCompress += listOf("task", "onnx") }
 }
 
-// The pose model is not in git. It is downloaded once, before the first build.
+// The models are not in git. They are downloaded once, before the first build.
 val downloadPoseModel by tasks.registering {
     val model = layout.projectDirectory.file("src/main/assets/pose_landmarker_full.task").asFile
     val url = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task"
@@ -50,7 +51,19 @@ val downloadPoseModel by tasks.registering {
         URI(url).toURL().openStream().use { input -> model.outputStream().use { input.copyTo(it) } }
     }
 }
-tasks.named("preBuild") { dependsOn(downloadPoseModel) }
+val downloadRtmPose by tasks.registering {
+    val model = layout.projectDirectory.file("src/main/assets/rtmpose_m_feet.onnx").asFile
+    val url = "https://download.openmmlab.com/mmpose/v1/projects/rtmposev1/onnx_sdk/rtmpose-m_simcc-body7_pt-body7-halpe26_700e-256x192-4d3e73dd_20230605.zip"
+    onlyIf { !model.exists() }
+    doLast {
+        model.parentFile.mkdirs()
+        ZipInputStream(URI(url).toURL().openStream()).use { zip ->
+            generateSequence { zip.nextEntry }.first { it.name.endsWith(".onnx") }
+            model.outputStream().use { zip.copyTo(it) }
+        }
+    }
+}
+tasks.named("preBuild") { dependsOn(downloadPoseModel, downloadRtmPose) }
 
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
@@ -65,6 +78,8 @@ dependencies {
     implementation("androidx.media3:media3-transformer:1.5.1")
     implementation("androidx.media3:media3-effect:1.5.1")
     implementation("com.google.mediapipe:tasks-vision:0.10.20")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.32.0")
+    testImplementation("com.microsoft.onnxruntime:onnxruntime:1.32.0") // the same for the PC
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1") // runs storage and screens on the PC
     testImplementation(platform("androidx.compose:compose-bom:2024.12.01"))

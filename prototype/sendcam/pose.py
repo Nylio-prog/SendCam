@@ -34,26 +34,32 @@ def _look(landmarker, picture, box, t=None):
     return [np.array([((m.x * w + x) / W, (m.y * h + y) / H, m.visibility) for m in marks]) for marks in result.pose_landmarks]
 
 
+def pictures(video, fps=10.0, height=640):
+    """(time, RGB picture) of a video, upright and as small as the app sees them."""
+    cap = cv2.VideoCapture(video)
+    next_t = 0.0
+    while cap.grab():
+        t = cap.get(cv2.CAP_PROP_POS_MSEC) / 1000  # phone videos have a variable frame rate
+        if t + 1e-6 < next_t:
+            continue
+        next_t += 1.0 / fps
+        frame = cap.retrieve()[1]
+        h, w = frame.shape[:2]
+        frame = cv2.resize(frame, (round(w * height / h), height), interpolation=cv2.INTER_AREA)
+        yield t, cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+    cap.release()
+
+
 def extract(video, model, fps=10.0, height=640, people=3, follow=True):
     """Return times (T,), poses (T, people, 33, 3 = x, y, visibility; NaN if absent), ms per frame.
 
     follow: when nobody is found in the whole picture, look closely where the climber was a moment ago.
     """
-    cap = cv2.VideoCapture(video)
     times, poses, cost = [], [], []
-    next_t = 0.0
     detector = Detector()
     mode = vision.RunningMode
     with _landmarker(model, mode.VIDEO, people) as wide, _landmarker(model, mode.IMAGE, 1) as close:
-        while cap.grab():
-            t = cap.get(cv2.CAP_PROP_POS_MSEC) / 1000  # phone videos have a variable frame rate
-            if t + 1e-6 < next_t:
-                continue
-            next_t += 1.0 / fps
-            _, frame = cap.retrieve()
-            h, w = frame.shape[:2]
-            frame = cv2.resize(frame, (round(w * height / h), height), interpolation=cv2.INTER_AREA)
-            picture = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        for t, picture in pictures(video, fps, height):
             t0 = time.perf_counter()
             found = _look(wide, picture, (0, 0, picture.shape[1], height), t)
             if follow and (box := detector.focus(t, bool(found), picture.shape[1], height)):
@@ -66,7 +72,6 @@ def extract(video, model, fps=10.0, height=640, people=3, follow=True):
                 row[p] = marks
             times.append(t)
             poses.append(row)
-    cap.release()
     return np.array(times), np.array(poses), np.array(cost)
 
 

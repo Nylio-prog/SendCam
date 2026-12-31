@@ -22,29 +22,27 @@ fun PeopleFinder.look(picture: Bitmap, t: Double, detector: ClimbDetector): List
     return findIn(picture, part)
 }
 
-/** Finds people in upright pictures. Not thread safe: create and use it on one thread. */
+internal fun landmarker(context: Context, gpu: Boolean, mode: RunningMode, people: Int): PoseLandmarker =
+    runCatching { landmarker(context, if (gpu) Delegate.GPU else Delegate.CPU, mode, people) }
+        .getOrElse { landmarker(context, Delegate.CPU, mode, people) }
+
+private fun landmarker(context: Context, delegate: Delegate, mode: RunningMode, people: Int) = PoseLandmarker.createFromOptions(
+    context,
+    PoseLandmarker.PoseLandmarkerOptions.builder()
+        .setBaseOptions(BaseOptions.builder().setModelAssetPath("pose_landmarker_full.task").setDelegate(delegate).build())
+        .setRunningMode(mode)
+        .setNumPoses(people)
+        .setMinPoseDetectionConfidence(0.4f)
+        .setMinPosePresenceConfidence(0.4f)
+        .setMinTrackingConfidence(0.4f)
+        .build(),
+)
+
+/** MediaPipe alone. Finds people in upright pictures. Not thread safe: create and use it on one thread. */
 class PoseFinder(context: Context, gpu: Boolean = true) : PeopleFinder {
-    private val landmarker = create(context, gpu, RunningMode.VIDEO, 3)
-    private val close = create(context, gpu, RunningMode.IMAGE, 1) // now, because it takes a moment
+    private val landmarker = landmarker(context, gpu, RunningMode.VIDEO, 3)
+    private val close = landmarker(context, gpu, RunningMode.IMAGE, 1) // now, because it takes a moment
     private var lastMs = -1L
-
-    private fun create(context: Context, gpu: Boolean, mode: RunningMode, people: Int) =
-        runCatching { create(context, if (gpu) Delegate.GPU else Delegate.CPU, mode, people) }
-            .getOrElse { create(context, Delegate.CPU, mode, people) }
-
-    private fun create(context: Context, delegate: Delegate, mode: RunningMode, people: Int) = PoseLandmarker.createFromOptions(
-        context,
-        PoseLandmarker.PoseLandmarkerOptions.builder()
-            .setBaseOptions(
-                BaseOptions.builder().setModelAssetPath("pose_landmarker_full.task").setDelegate(delegate).build(),
-            )
-            .setRunningMode(mode)
-            .setNumPoses(people)
-            .setMinPoseDetectionConfidence(0.4f)
-            .setMinPosePresenceConfidence(0.4f)
-            .setMinTrackingConfidence(0.4f)
-            .build(),
-    )
 
     override fun find(picture: Bitmap, timeMs: Long): List<Person> {
         lastMs = maxOf(timeMs, lastMs + 1) // must always increase
