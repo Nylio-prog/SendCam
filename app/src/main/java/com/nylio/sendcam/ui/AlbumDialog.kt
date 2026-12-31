@@ -52,9 +52,9 @@ fun AlbumDialog(kind: Copies, current: String?, onClose: () -> Unit, onChoose: (
         if (folder != null) onChoose(folder) else refused = true
     }
     val options = buildList {
-        if (kind != Copies.Instagram) add(null)
         add(DEFAULT_ALBUM)
         if (current != null && current != DEFAULT_ALBUM) add(current)
+        if (kind != Copies.Instagram) add(null)
     }
     AlertDialog(
         onClose,

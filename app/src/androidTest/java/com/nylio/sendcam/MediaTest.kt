@@ -59,7 +59,7 @@ class MediaTest {
         val library = Library.get(context)
         val file = File(context.filesDir, "media/original.mp4").copyTo(File(library.folder, "copy_test.mp4"), true)
         val before = library.albums.value
-        library.setAlbums(Albums(sends = "Movies/SendCamTest"))
+        library.setAlbums(Albums("Movies/SendCamTest", null))
         val id = library.addClip(library.newSession(), file, System.currentTimeMillis(), 6000, 1500, 5500, true)
         library.setMuted(id, true).join()
         fun clip() = library.sessions.value!!.flatMap { it.clips }.single { it.id == id }

@@ -13,6 +13,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -30,6 +31,11 @@ private const val HOUR = 3_600_000L
 class OldAttemptsTest {
     private val app = RuntimeEnvironment.getApplication()
     private val now = System.currentTimeMillis()
+
+    /** Attempts wait for their copy in the gallery before they are deleted. GalleryCopyTest covers that. */
+    @Before fun withoutCopies() {
+        app.getSharedPreferences("settings", 0).edit().putString("album_sends", "").putString("album_attempts", "").commit()
+    }
 
     private fun Library.add(session: Long, name: String, send: Boolean, takenAt: Long = now): Long {
         File(folder, "$name.mp4").writeText("video"); File(folder, "$name.jpg").writeText("picture")

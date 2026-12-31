@@ -69,12 +69,12 @@ fun SettingsScreen(library: Library, onBack: () -> Unit) {
         }
         Text(
             if (albums.attempts == null) "Attempts are only stored inside SendCam, so a deleted one can't be recovered."
-            else "Copies of attempts in your gallery are not deleted.",
+            else "Copies of attempts in your gallery are not deleted, so they still take up space.",
             Modifier.padding(horizontal = 20.dp), color = Dust,
         )
         Text("Gallery albums", Modifier.padding(start = 20.dp, top = 36.dp, bottom = 4.dp), style = MaterialTheme.typography.headlineSmall)
         Text(
-            "Clips stay inside SendCam unless you copy them to an album, where Google Photos or Drive can back them up.",
+            "New climbs are also copied to your gallery, where Google Photos or Drive can back them up. Choose an album for each kind, or turn copying off.",
             Modifier.padding(horizontal = 20.dp), color = Dust,
         )
         Copies.entries.forEach { kind ->
@@ -87,7 +87,7 @@ fun SettingsScreen(library: Library, onBack: () -> Unit) {
             }
         }
         if (albums.sends != null || albums.attempts != null) Text(
-            "New climbs are copied when you stop filming, trimmed and in full 9:16. Each copy takes up extra space." +
+            "Copies are made when you stop filming, trimmed and in full 9:16. Each copy takes up extra space." +
                 if (waiting > 0) " ${count(waiting, "clip")} waiting." else "",
             Modifier.padding(horizontal = 20.dp), color = Dust,
         )

@@ -62,8 +62,8 @@ const val REFRESH_COPY = 2 // the cut changed: only if the copy is still in the 
 
 const val DEFAULT_ALBUM = "Movies/SendCam"
 
-/** Folders in the gallery. Null: clips of this kind are not copied by themselves. */
-data class Albums(val sends: String? = null, val attempts: String? = null, val instagram: String = DEFAULT_ALBUM) {
+/** Folders in the gallery. Everything is copied by default. Null: clips of this kind are not copied by themselves. */
+data class Albums(val sends: String? = DEFAULT_ALBUM, val attempts: String? = DEFAULT_ALBUM, val instagram: String = DEFAULT_ALBUM) {
     fun of(isSend: Boolean) = if (isSend) sends else attempts
 }
 
@@ -93,8 +93,11 @@ class Library internal constructor(context: Context) {
     /** The setting to delete attempts after 24 hours. Off unless the user turns it on. */
     val deletesAttempts: StateFlow<Boolean> = _deletesAttempts
 
+    /** Empty when the user chose not to copy, which is not the same as never having chosen. */
+    private fun album(key: String) = settings.getString(key, null) ?: DEFAULT_ALBUM
+
     private val _albums = MutableStateFlow(
-        Albums(settings.getString(SENDS, null), settings.getString(ATTEMPTS, null), settings.getString(INSTAGRAM, null) ?: DEFAULT_ALBUM),
+        Albums(album(SENDS).ifEmpty { null }, album(ATTEMPTS).ifEmpty { null }, album(INSTAGRAM)),
     )
 
     /** Where clips are copied to in the gallery. */
@@ -203,7 +206,7 @@ class Library internal constructor(context: Context) {
 
     /** From now on. Clips that exist already stay where they are. */
     fun setAlbums(albums: Albums) {
-        settings.edit().putString(SENDS, albums.sends).putString(ATTEMPTS, albums.attempts).putString(INSTAGRAM, albums.instagram).apply()
+        settings.edit().putString(SENDS, albums.sends.orEmpty()).putString(ATTEMPTS, albums.attempts.orEmpty()).putString(INSTAGRAM, albums.instagram).apply()
         _albums.value = albums
     }
 

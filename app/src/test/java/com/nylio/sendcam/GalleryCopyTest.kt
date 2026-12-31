@@ -85,18 +85,29 @@ class GalleryCopyTest {
         runBlocking { withTimeout(10_000) { GalleryCopyJob.copyAll(library) { updateCopy(app, library, it, export) } } }
     private val albums get() = gallery.videos.values.toList()
 
-    @Test fun nothingIsCopiedByDefault() {
+    @Test fun everythingIsCopiedByDefault() {
+        add("top", true); add("fall", false); add("imported", true, imported = true)
+        runBlocking { library.copyLater().join() }
+        assertNotNull(app.getSystemService(JobScheduler::class.java).getPendingJob(2))
+        assertFalse(copyAll())
+        assertEquals(listOf("Movies/SendCam", "Movies/SendCam"), albums)
+        assertEquals("Movies/SendCam", library.albums.value.instagram)
+    }
+
+    @Test fun notCopyingIsRemembered() {
+        library.setAlbums(Albums(null, null))
+        assertEquals(Albums(null, null), Library(app).albums.value) // after a restart
         add("top", true); add("fall", false)
         runBlocking { library.copyLater().join() }
         assertNull(app.getSystemService(JobScheduler::class.java).getPendingJob(2))
         assertFalse(copyAll())
         assertEquals(emptyList<String>(), albums)
-        assertEquals("Movies/SendCam", library.albums.value.instagram)
     }
 
     @Test fun onlyTheChosenKindIsCopiedOnceAndRemembered() {
+        library.setAlbums(Albums(null, null))
         val before = add("before", true)
-        library.setAlbums(Albums(sends = "DCIM/Climbing"))
+        library.setAlbums(Albums("DCIM/Climbing", null))
         val top = add("top", true)
         val fall = add("fall", false)
         val imported = add("imported", true, imported = true)
@@ -122,7 +133,7 @@ class GalleryCopyTest {
     }
 
     @Test fun copyGoesAwayWhenItsKindIsNotCopied() {
-        library.setAlbums(Albums(sends = "Movies/Sends"))
+        library.setAlbums(Albums("Movies/Sends", null))
         val id = add("top", true)
         copyAll()
         runBlocking { library.setSend(listOf(id), false).join() }
@@ -136,7 +147,7 @@ class GalleryCopyTest {
     }
 
     @Test fun trimAndSoundReplaceTheCopyUnlessTheUserRemovedIt() {
-        library.setAlbums(Albums(sends = "Movies/Sends"))
+        library.setAlbums(Albums("Movies/Sends", null))
         val id = add("top", true)
         copyAll()
         val first = clip(id).copyUri
@@ -156,7 +167,7 @@ class GalleryCopyTest {
     }
 
     @Test fun changeDuringTheCopyIsNotLost() {
-        library.setAlbums(Albums(sends = "Movies/Sends"))
+        library.setAlbums(Albums("Movies/Sends", null))
         val id = add("top", true)
         var times = 0
         copyAll { c, clip, album, done ->
@@ -169,7 +180,7 @@ class GalleryCopyTest {
     }
 
     @Test fun failedCopyIsKeptForLaterAndTheAttemptWithIt() {
-        library.setAlbums(Albums(attempts = "Movies/Falls"))
+        library.setAlbums(Albums(null, "Movies/Falls"))
         library.setDeletesAttempts(true)
         val bad = add("bad", false); val good = add("good", false)
         assertTrue(copyAll { c, clip, album, done -> if (clip.id == bad) throw IOException("full") else export(c, clip, album, done) })
@@ -186,7 +197,7 @@ class GalleryCopyTest {
     }
 
     @Test fun filmingStopsTheCopy() = runBlocking {
-        library.setAlbums(Albums(sends = "Movies/Sends"))
+        library.setAlbums(Albums("Movies/Sends", null))
         val id = add("top", true)
         val begun = CompletableDeferred<Unit>()
         val work = async(Dispatchers.Default) { GalleryCopyJob.copyAll(library) { begun.complete(Unit); awaitCancellation() } }
