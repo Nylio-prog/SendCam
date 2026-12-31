@@ -205,7 +205,7 @@ fun cutVideo(from: File, to: File, startMs: Long, endMs: Long): Cut {
         r.setDataSource(to.path)
         val length = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong()
         check(length >= start + (endMs - startMs) - 300) { "only $length ms were written" }
-        for (at in listOf(start, length - 300)) checkNotNull(r.getFrameAtTime(maxOf(0, at) * 1000)) { "no picture at $at ms" }
+        for (at in listOf(start, length - 300)) checkNotNull(r.getScaledFrameAtTime(maxOf(0, at) * 1000, MediaMetadataRetriever.OPTION_CLOSEST, 135, 240)) { "no picture at $at ms" }
         Cut(start, length)
     }
 }

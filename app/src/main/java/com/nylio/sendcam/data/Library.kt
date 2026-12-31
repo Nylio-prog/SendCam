@@ -6,6 +6,7 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.util.Log
+import com.nylio.sendcam.camera.Quality
 import com.nylio.sendcam.camera.Rewind
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -114,6 +115,15 @@ class Library internal constructor(context: Context) {
     fun setRewindMinutes(minutes: Int) {
         settings.edit().putInt(REWIND, minutes).apply()
         _rewindMinutes.value = minutes
+    }
+
+    private val _quality = MutableStateFlow(Quality.of(settings.getString(QUALITY, null)))
+    val quality: StateFlow<Quality> = _quality
+
+    /** For the next time the camera opens. Clips that exist already stay as they are. */
+    fun setQuality(quality: Quality) {
+        settings.edit().putString(QUALITY, quality.name).apply()
+        _quality.value = quality
     }
 
     /** The camera is in use. Copies wait, so that they never slow down filming. */
@@ -360,6 +370,7 @@ class Library internal constructor(context: Context) {
 
     companion object {
         private const val DELETE_ATTEMPTS = "delete_attempts"
+        private const val QUALITY = "quality"
         private const val REWIND = "rewind_minutes"
         private const val SENDS = "album_sends"
         private const val ATTEMPTS = "album_attempts"

@@ -2,6 +2,7 @@ package com.nylio.sendcam
 
 import android.app.Application
 import android.media.MediaFormat
+import com.nylio.sendcam.camera.Quality
 import com.nylio.sendcam.camera.RecordController
 import com.nylio.sendcam.camera.Rewind
 import com.nylio.sendcam.camera.saveTo
@@ -61,9 +62,11 @@ class RewindTest {
         assertEquals(5, Rewind.fitting(5, 20 * gb))
         assertEquals("less if the phone is rather full", 3, Rewind.fitting(5, gb))
         assertNull(Rewind.fitting(5, gb / 2))
+        assertEquals("4K needs three times as much", 1, Rewind.fitting(5, gb, Quality.Uhd))
         val first = Rewind.open(app, 2)
         assertTrue("the same while the setting stays", first === Rewind.open(app, 2))
         assertFalse(first === Rewind.open(app, 3))
+        assertFalse("4K does not fit in the old one", Rewind.open(app, 3) === Rewind.open(app, 3, Quality.Uhd))
         assertEquals("one file at a time", 1, app.cacheDir.list()!!.count { it.startsWith("rewind") })
     }
 

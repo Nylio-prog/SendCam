@@ -46,6 +46,7 @@ class Recorder(
     private val context: Context,
     private val onPicture: (picture: Bitmap, timeUs: Long) -> Unit, // about 10 per second, on the analysis thread
     private val rewindMinutes: Int = Rewind.DEFAULT_MINUTES,
+    private val quality: Quality = Quality.FullHd,
     private val onError: (String) -> Unit,
 ) {
     private val cameraThread = HandlerThread("camera").apply { start() }
@@ -86,14 +87,12 @@ class Recorder(
         running = true
         try {
             val manager = context.getSystemService(CameraManager::class.java)
-            val id = manager.cameraIdList.first {
-                manager.getCameraCharacteristics(it)[CameraCharacteristics.LENS_FACING] == CameraCharacteristics.LENS_FACING_BACK
-            }
+            val id = backCamera(manager)
             val info = manager.getCameraCharacteristics(id)
             sensorRotation = info[CameraCharacteristics.SENSOR_ORIENTATION] ?: 90
             if (Build.VERSION.SDK_INT >= 30) info[CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE]?.let { zoomRange = it }
 
-            rewind = Rewind.open(context, rewindMinutes)?.also { it.rotation = sensorRotation; it.resume() }
+            rewind = Rewind.open(context, rewindMinutes, quality)?.also { it.rotation = sensorRotation; it.resume() }
             startEncoder()
             if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                 audio = AudioLoop().also { it.start() }
@@ -139,7 +138,10 @@ class Recorder(
                 applyZoom.run()
             }
 
-            override fun onConfigureFailed(s: CameraCaptureSession) = onError("This phone's camera refused the settings.")
+            override fun onConfigureFailed(s: CameraCaptureSession) = onError(
+                if (quality == Quality.FullHd) "This phone's camera refused the settings."
+                else "The camera can't film in ${quality.title} here. Choose Full HD in the settings.",
+            )
         }
         try {
             device.createCaptureSession(
@@ -169,9 +171,9 @@ class Recorder(
     }
 
     private fun startEncoder() {
-        val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_HEVC, 1920, 1080).apply {
+        val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_HEVC, quality.width, quality.height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-            setInteger(MediaFormat.KEY_BIT_RATE, 15_000_000)
+            setInteger(MediaFormat.KEY_BIT_RATE, quality.bitRate)
             setInteger(MediaFormat.KEY_FRAME_RATE, 30)
             setFloat(MediaFormat.KEY_I_FRAME_INTERVAL, 0.5f) // clips can begin at any of these
         }

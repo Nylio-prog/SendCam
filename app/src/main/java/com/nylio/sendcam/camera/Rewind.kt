@@ -112,7 +112,6 @@ class Rewind(private val file: File, private val capacity: Long, private val len
         /** What the user can choose from. */
         val MINUTES = listOf(1, 2, 3, 5)
         const val DEFAULT_MINUTES = 2
-        const val MB_PER_MINUTE = 128 // at 15 Mbit/s a minute is 113 MB
         private const val MINUTE_US = 60_000_000L
         private const val FRAME_US = 33_333L
         private const val TOO_OLD_MS = 10 * 60_000L
@@ -120,24 +119,25 @@ class Rewind(private val file: File, private val capacity: Long, private val len
 
         private val main by lazy { Handler(Looper.getMainLooper()) }
         private var instance: Rewind? = null
-        private var asked = 0 // minutes
+        private var asked: Pair<Int, Quality>? = null
         private val forget = Runnable { synchronized(this) { instance?.close(); instance = null } }
 
         private fun file(context: Context) = File(context.cacheDir, "rewind.bin")
 
         /** The most minutes that fit, up to the wanted ones. Null if the phone is too full for any. */
-        internal fun fitting(wanted: Int, freeBytes: Long) = MINUTES.lastOrNull { it <= wanted && bytes(it) + SPARE < freeBytes }
+        internal fun fitting(wanted: Int, freeBytes: Long, quality: Quality = Quality.FullHd) =
+            MINUTES.lastOrNull { it <= wanted && bytes(it, quality) + SPARE < freeBytes }
 
-        private fun bytes(minutes: Int) = minutes * MB_PER_MINUTE * 1024L * 1024
+        private fun bytes(minutes: Int, quality: Quality) = minutes * quality.mbPerMinute * 1024L * 1024
 
         /** For the camera. Null if the phone is too full. */
-        fun open(context: Context, minutes: Int): Rewind? = synchronized(this) {
+        fun open(context: Context, minutes: Int, quality: Quality = Quality.FullHd): Rewind? = synchronized(this) {
             main.removeCallbacks(forget)
-            instance?.takeIf { !it.broken && asked == minutes } ?: runCatching {
+            instance?.takeIf { !it.broken && asked == minutes to quality } ?: runCatching {
                 instance?.close()
                 file(context).delete()
-                fitting(minutes, context.cacheDir.usableSpace)?.let { Rewind(file(context), bytes(it), it * MINUTE_US) }
-            }.getOrNull().also { instance = it; asked = minutes }
+                fitting(minutes, context.cacheDir.usableSpace, quality)?.let { Rewind(file(context), bytes(it, quality), it * MINUTE_US) }
+            }.getOrNull().also { instance = it; asked = minutes to quality }
         }
 
         /** The camera stopped. What was filmed is kept for a while, then its space is given back. */

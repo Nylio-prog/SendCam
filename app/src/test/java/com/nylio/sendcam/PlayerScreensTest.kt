@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -32,6 +34,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import androidx.core.view.children
+import com.nylio.sendcam.camera.Quality
 import com.nylio.sendcam.data.Library
 import com.nylio.sendcam.ui.ClipScreen
 import com.nylio.sendcam.ui.SendCamTheme
@@ -165,6 +168,26 @@ class PlayerScreensTest {
         val end = System.currentTimeMillis() + 5000
         while (!library.sessions.value!!.single().clips.single().muted && System.currentTimeMillis() < end) Thread.sleep(5)
         assertTrue(library.sessions.value!!.single().clips.single().muted)
+    }
+
+    @Test fun qualityCanBeChosen() {
+        val library = Library(app)
+        assertEquals(Quality.FullHd, library.quality.value)
+        var uhd by mutableStateOf(true)
+        show { key(uhd) { SettingsScreen(library, { uhd }) {} } }
+        rule.onNodeWithText("Video quality").performClick()
+        rule.onNodeWithText("Full HD, about 110 MB a minute").assertIsSelected()
+        rule.onNodeWithText("4K, about 330 MB a minute").performClick()
+        assertEquals("after a restart", Quality.Uhd, restarted().quality.value)
+        rule.onNodeWithText("Uses 768 MB", substring = true).assertExists() // the buffer grows with it
+        library.setQuality(Quality.FullHd)
+        rule.waitForIdle()
+        picture("settings_quality")
+        uhd = false
+        rule.waitForIdle()
+        rule.onNodeWithText("Video quality").performClick()
+        rule.onNodeWithText("This phone can't film in 4K with SendCam.").assertExists()
+        assertEquals(0, rule.onAllNodesWithText("4K, about", substring = true).fetchSemanticsNodes().size)
     }
 
     @Test fun minutesCanBeChosen() {

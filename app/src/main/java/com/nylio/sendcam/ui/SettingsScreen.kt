@@ -1,5 +1,6 @@
 package com.nylio.sendcam.ui
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -27,18 +28,28 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.nylio.sendcam.camera.Quality
 import com.nylio.sendcam.camera.Rewind
+import com.nylio.sendcam.camera.canFilm
 import com.nylio.sendcam.data.Library
 import com.nylio.sendcam.data.NO_COPY
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
-fun SettingsScreen(library: Library, onBack: () -> Unit) {
+fun SettingsScreen(library: Library, uhd: suspend (Context) -> Boolean = { withContext(Dispatchers.IO) { canFilm(it, Quality.Uhd) } }, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val has4k by produceState<Boolean?>(null) { value = uhd(context) }
+    val quality by library.quality.collectAsState()
+    var choosingQuality by rememberSaveable { mutableStateOf(false) }
     val deletes by library.deletesAttempts.collectAsState()
     val sessions by library.sessions.collectAsState()
     val old = sessions.orEmpty().sumOf { s -> s.attempts.count { it.timeLeft() <= 0 } }
@@ -76,11 +87,18 @@ fun SettingsScreen(library: Library, onBack: () -> Unit) {
             Modifier.padding(horizontal = 20.dp), color = Dust,
         )
         Column(
-            Modifier.fillMaxWidth().padding(top = 14.dp).clickable(onClickLabel = "Choose") { choosingMinutes = true }.padding(horizontal = 20.dp, vertical = 14.dp),
+            Modifier.fillMaxWidth().padding(top = 14.dp).clickable(onClickLabel = "Choose") { choosingQuality = true }.padding(horizontal = 20.dp, vertical = 14.dp),
+            Arrangement.spacedBy(4.dp),
+        ) {
+            Text("Video quality", style = MaterialTheme.typography.titleMedium)
+            Text(quality.title, color = Dust)
+        }
+        Column(
+            Modifier.fillMaxWidth().clickable(onClickLabel = "Choose") { choosingMinutes = true }.padding(horizontal = 20.dp, vertical = 14.dp),
             Arrangement.spacedBy(4.dp),
         ) {
             Text("Missed climbs", style = MaterialTheme.typography.titleMedium)
-            Text("The camera keeps the ${lastMinutes(minutes)}, in case it misses a climb. Uses ${minutes * Rewind.MB_PER_MINUTE} MB while it is on.", color = Dust)
+            Text("The camera keeps the ${lastMinutes(minutes)}, in case it misses a climb. Uses ${minutes * quality.mbPerMinute} MB while it is on.", color = Dust)
         }
         Text("Gallery albums", Modifier.padding(start = 20.dp, top = 36.dp, bottom = 4.dp), style = MaterialTheme.typography.headlineSmall)
         Text(
@@ -102,6 +120,23 @@ fun SettingsScreen(library: Library, onBack: () -> Unit) {
             Modifier.padding(horizontal = 20.dp), color = Dust,
         )
     }
+    if (choosingQuality) AlertDialog(
+        { choosingQuality = false },
+        title = { Text("Video quality") },
+        text = {
+            Column {
+                Quality.entries.filter { it == Quality.FullHd || has4k == true || it == quality }.forEach {
+                    Choice("${it.title}, about ${it.bitRate / 1_000_000 * 60 / 8 / 10 * 10} MB a minute", it == quality) { library.setQuality(it); choosingQuality = false }
+                }
+                Text(
+                    if (has4k == false) "This phone can't film in 4K with SendCam."
+                    else "4K takes three times the space and more battery. Instagram shows posts in Full HD either way.",
+                    Modifier.padding(top = 8.dp),
+                )
+            }
+        },
+        confirmButton = { TextButton({ choosingQuality = false }) { Text("Cancel", color = Chalk) } },
+    )
     if (choosingMinutes) AlertDialog(
         { choosingMinutes = false },
         title = { Text("Missed climbs") },
@@ -109,7 +144,7 @@ fun SettingsScreen(library: Library, onBack: () -> Unit) {
             Column {
                 Text("How much can be saved with \"Missed a climb?\"", Modifier.padding(bottom = 8.dp))
                 Rewind.MINUTES.forEach { n ->
-                    Choice("${count(n, "minute")}, ${n * Rewind.MB_PER_MINUTE} MB", n == minutes) { library.setRewindMinutes(n); choosingMinutes = false }
+                    Choice("${count(n, "minute")}, ${n * quality.mbPerMinute} MB", n == minutes) { library.setRewindMinutes(n); choosingMinutes = false }
                 }
             }
         },
