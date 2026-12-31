@@ -62,7 +62,7 @@ Until version 0.12 the app used MediaPipe Pose, which found the climber in 94% o
 
 `stress.py` makes the recordings worse. With 40% of the pictures lost, nearly all climbs are still found. With the wall 20% smaller in the picture, 22 of 23 are found and one send becomes an attempt, because the top hold is then too far below the top of the picture: frame the route tightly.
 
-The speed of the models on the phone has not been measured yet. There are 100 ms per picture, and the detector still works with 5 pictures per second.
+On a Galaxy S23 the models take 60 to 95 ms per picture (median per recording, camera off), and the slowest 5% up to 240 ms. There are 100 ms per picture, and the detector still works with 5 pictures per second. With the poses found by the phone, all 19 climbs of the recordings are found, with one extra clip and no send taken for an attempt or the other way round. The speed while filming has not been measured yet.
 
 Known limits:
 
