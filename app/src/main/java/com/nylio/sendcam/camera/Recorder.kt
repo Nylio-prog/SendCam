@@ -47,8 +47,6 @@ class Recorder(
     private val onPicture: (picture: Bitmap, timeUs: Long) -> Unit, // about 10 per second, on the analysis thread
     private val onError: (String) -> Unit,
 ) {
-    private class Sample(val data: ByteArray, val timeUs: Long, val key: Boolean, val video: Boolean)
-
     private val cameraThread = HandlerThread("camera").apply { start() }
     private val codecThread = HandlerThread("codec").apply { start() }
     private val analysisThread = HandlerThread("analysis").apply { start() }
@@ -73,6 +71,10 @@ class Recorder(
     private var audioFormat: MediaFormat? = null
     private var writer: Writer? = null
 
+    /** The last minutes. Null if the phone is too full to keep them. */
+    @Volatile var rewind: Rewind? = null
+        private set
+
     var zoomRange: Range<Float> = Range(1f, 1f)
         private set
 
@@ -90,6 +92,7 @@ class Recorder(
             sensorRotation = info[CameraCharacteristics.SENSOR_ORIENTATION] ?: 90
             if (Build.VERSION.SDK_INT >= 30) info[CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE]?.let { zoomRange = it }
 
+            rewind = Rewind.open(context)?.also { it.rotation = sensorRotation; it.resume() }
             startEncoder()
             if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                 audio = AudioLoop().also { it.start() }
@@ -184,7 +187,10 @@ class Recorder(
                     }
                 }
 
-                override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat) { videoFormat = format }
+                override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat) {
+                    videoFormat = format
+                    rewind?.setVideoFormat(format)
+                }
                 override fun onError(codec: MediaCodec, e: MediaCodec.CodecException) = onError("The video encoder stopped.")
             }, codecHandler)
             configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
@@ -202,6 +208,7 @@ class Recorder(
         buffer.addLast(sample)
         while (buffer.first().timeUs < sample.timeUs - BUFFER_US) buffer.removeFirst()
         writer?.write(sample)
+        rewind?.add(sample.data, sample.timeUs, sample.key, sample.video)
     }
 
     /** Starts writing a clip that begins at or just before this time, as far as the buffer goes back. */
@@ -249,6 +256,7 @@ class Recorder(
             flushed.countDown()
         }
         flushed.await(3, TimeUnit.SECONDS)
+        Rewind.rest()
         val old = reader // the next start may come before this runs
         reader = null
         analysisHandler.post { old?.close() }
@@ -273,40 +281,6 @@ class Recorder(
         val nano = System.nanoTime() / 1000
         val boot = SystemClock.elapsedRealtimeNanos() / 1000
         return if (abs(us - boot) < abs(us - nano)) us - (boot - nano) else us
-    }
-
-    /** One mp4 file being written. */
-    private class Writer(private val file: File, video: MediaFormat, audio: MediaFormat?, rotation: Int) {
-        private val muxer = MediaMuxer(file.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4).apply { setOrientationHint(rotation) }
-        private val videoTrack = muxer.addTrack(video)
-        private val audioTrack = audio?.let { muxer.addTrack(it) } ?: -1
-        private var firstUs = -1L
-        private var lastVideoUs = -1L
-        private var lastAudioUs = -1L
-
-        init { muxer.start() }
-
-        fun write(s: Sample) {
-            if (firstUs < 0) {
-                if (!s.video || !s.key) return
-                firstUs = s.timeUs
-            }
-            if (!s.video && audioTrack < 0) return
-            val last = if (s.video) lastVideoUs else lastAudioUs
-            if (s.timeUs < firstUs || s.timeUs <= last) return
-            if (s.video) lastVideoUs = s.timeUs else lastAudioUs = s.timeUs
-            val info = MediaCodec.BufferInfo().apply {
-                set(0, s.data.size, s.timeUs - firstUs, if (s.key) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
-            }
-            muxer.writeSampleData(if (s.video) videoTrack else audioTrack, ByteBuffer.wrap(s.data), info)
-        }
-
-        fun finish(): Recorded? {
-            val ok = lastVideoUs > firstUs && runCatching { muxer.stop() }.onFailure { Log.e(TAG, "muxer", it) }.isSuccess
-            runCatching { muxer.release() }
-            if (!ok) file.delete()
-            return if (ok) Recorded(file, firstUs, lastVideoUs) else null
-        }
     }
 
     /** Microphone to AAC, on its own thread. */
@@ -354,7 +328,7 @@ class Recorder(
                         val o = codec.dequeueOutputBuffer(info, 0)
                         if (o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                             val f = codec.outputFormat
-                            codecHandler.post { audioFormat = f }
+                            codecHandler.post { audioFormat = f; rewind?.audioFormat = f }
                         } else if (o >= 0) {
                             if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
                                 val s = Sample(copy(codec.getOutputBuffer(o)!!, info), info.presentationTimeUs, false, false)
@@ -410,4 +384,55 @@ fun uprightBitmap(image: Image, rotation: Int): Bitmap {
         out[at] = (255 shl 24) or (r shl 16) or (g shl 8) or b
     }
     return Bitmap.createBitmap(out, outW, outH, Bitmap.Config.ARGB_8888)
+}
+
+private class Sample(val data: ByteArray, val timeUs: Long, val key: Boolean, val video: Boolean)
+
+/** One mp4 file being written. */
+private class Writer(private val file: File, video: MediaFormat, audio: MediaFormat?, rotation: Int) {
+    private val muxer = MediaMuxer(file.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4).apply { setOrientationHint(rotation) }
+    private val videoTrack = muxer.addTrack(video)
+    private val audioTrack = audio?.let { muxer.addTrack(it) } ?: -1
+    private var firstUs = -1L
+    private var lastVideoUs = -1L
+    private var lastAudioUs = -1L
+
+    init { muxer.start() }
+
+    fun write(s: Sample) {
+        if (firstUs < 0) {
+            if (!s.video || !s.key) return
+            firstUs = s.timeUs
+        }
+        if (!s.video && audioTrack < 0) return
+        val last = if (s.video) lastVideoUs else lastAudioUs
+        if (s.timeUs < firstUs || s.timeUs <= last) return
+        if (s.video) lastVideoUs = s.timeUs else lastAudioUs = s.timeUs
+        val info = MediaCodec.BufferInfo().apply {
+            set(0, s.data.size, s.timeUs - firstUs, if (s.key) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
+        }
+        muxer.writeSampleData(if (s.video) videoTrack else audioTrack, ByteBuffer.wrap(s.data), info)
+    }
+
+    fun finish(): Recorded? {
+        val ok = lastVideoUs > firstUs && runCatching { muxer.stop() }.onFailure { Log.e("Recorder", "muxer", it) }.isSuccess
+        runCatching { muxer.release() }
+        if (!ok) file.delete()
+        return if (ok) Recorded(file, firstUs, lastVideoUs) else null
+    }
+}
+
+/** Writes the last minutes to a video file. Slow, and safe to run while the camera goes on. Null if there is nothing. */
+fun Rewind.saveTo(file: File): Recorded? {
+    val writer = Writer(file, videoFormat ?: return null, audioFormat, rotation)
+    try {
+        // The oldest parts may be overwritten just now. The writer then begins at the next picture that it can.
+        for (part in last()) read(part)?.let { writer.write(Sample(it, part.timeUs, part.key, part.video)) }
+    } catch (e: Exception) {
+        Log.e("Recorder", "rewind", e)
+        writer.finish()
+        file.delete()
+        return null
+    }
+    return writer.finish()
 }

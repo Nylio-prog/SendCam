@@ -163,7 +163,7 @@ fun SessionScreen(
                         Label(seconds(clip.lengthMs), Modifier.align(Alignment.BottomEnd))
                         Column(Modifier.align(Alignment.TopStart)) {
                             if (deletes && !clip.isSend) Label(hoursLeft(clip.timeLeft()), Modifier)
-                            if (clip.unsure) Label("Check end", Modifier)
+                            if (clip.unsure) Label("Check trim", Modifier)
                         }
                         if (clip.savedUri != null) Icon(
                             Icons.Filled.Check, "Saved to gallery",

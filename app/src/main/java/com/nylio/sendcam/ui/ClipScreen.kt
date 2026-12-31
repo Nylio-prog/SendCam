@@ -197,7 +197,7 @@ fun ClipScreen(clip: Clip, sessions: List<Session>, library: Library, onBack: ()
                 modifier = Modifier.padding(vertical = 6.dp),
             )
             Text("Clip ${precise((to - from).toLong())}" + if (clip.muted) ". Saved without sound." else "", color = Dust)
-            if (clip.unsure) Text("You left the picture here, so check the end.", color = Dust)
+            if (clip.unsure) Text("Check where this clip starts and ends.", color = Dust)
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(10.dp)) {
             QuietButton(if (clip.isSend) "Move to attempts" else "Move to sends", Modifier.weight(1f)) { library.setSend(listOf(clip.id), !clip.isSend) }

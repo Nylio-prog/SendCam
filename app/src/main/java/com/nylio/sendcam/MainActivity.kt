@@ -20,6 +20,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.nylio.sendcam.camera.Rewind
 import com.nylio.sendcam.data.Library
 import com.nylio.sendcam.ui.ClipScreen
 import com.nylio.sendcam.ui.HomeScreen
@@ -33,6 +34,7 @@ import java.time.LocalDate
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Rewind.tidy(this)
         enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
         setContent { SendCamTheme { Surface { App() } } }
     }
@@ -75,7 +77,7 @@ private fun App() {
                 onClip = { nav.navigate("clip/$it") }, onImport = startImport,
             )
         }
-        composable("record/{id}", id) { entry -> RecordScreen(entry.arguments!!.getLong("id")) { nav.popBackStack() } }
+        composable("record/{id}", id) { entry -> RecordScreen(entry.arguments!!.getLong("id"), onTrim = { nav.navigate("clip/$it") }) { nav.popBackStack() } }
         composable("clip/{id}", id) { entry ->
             val list = sessions ?: return@composable
             val clip = list.flatMap { it.clips }.find { it.id == entry.arguments!!.getLong("id") }

@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,9 +30,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -70,7 +75,7 @@ import kotlinx.coroutines.delay
 private fun allowed(context: android.content.Context, p: String) = context.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
 
 @Composable
-fun RecordScreen(sessionId: Long, onBack: () -> Unit) {
+fun RecordScreen(sessionId: Long, onTrim: (Long) -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     var camera by remember { mutableStateOf(allowed(context, Manifest.permission.CAMERA)) }
     var asked by rememberSaveable { mutableStateOf(false) }
@@ -79,7 +84,7 @@ fun RecordScreen(sessionId: Long, onBack: () -> Unit) {
         camera = allowed(context, Manifest.permission.CAMERA)
     }
     LaunchedEffect(Unit) { if (!camera) ask.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)) }
-    if (camera) return Camera(sessionId, onBack)
+    if (camera) return Camera(sessionId, onTrim, onBack)
     if (asked) Column(Modifier.fillMaxSize().background(Wall).padding(32.dp), Arrangement.Center) {
         Text("SendCam needs your camera", style = MaterialTheme.typography.headlineSmall)
         Text("Allow it in the settings to film your climbs.", Modifier.padding(vertical = 12.dp), color = Dust)
@@ -91,12 +96,13 @@ fun RecordScreen(sessionId: Long, onBack: () -> Unit) {
 }
 
 @Composable
-private fun Camera(sessionId: Long, onBack: () -> Unit) {
+private fun Camera(sessionId: Long, onTrim: (Long) -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val controller = remember { RecordController(context.applicationContext, sessionId) }
     val state by controller.state.collectAsStateWithLifecycle()
     var view by remember { mutableStateOf<SurfaceView?>(null) }
     var zoom by rememberSaveable { mutableFloatStateOf(1f) }
+    var missed by remember { mutableStateOf(false) }
     val owner = LocalLifecycleOwner.current
 
     // The camera runs only while the screen is in front and its surface exists.
@@ -139,21 +145,25 @@ private fun Camera(sessionId: Long, onBack: () -> Unit) {
         }
         Live(state, zoom, onBack, onZoom = { zoom = it; controller.setZoom(it) }, onCorrect = controller::correct,
             onByHand = { if (state.byHand) controller.stopByHand() else controller.startByHand() },
+            onMissed = { missed = true }, onTrim = onTrim,
         )
     }
+    if (missed) MissedSheet(remember { controller.rewindMs() }, { missed = false }) { controller.rescue(it); missed = false }
 }
 
 @Composable
 internal fun Live(
     state: RecordState, zoom: Float, onBack: () -> Unit, onZoom: (Float) -> Unit, onCorrect: (Boolean) -> Unit, onByHand: () -> Unit,
+    onMissed: () -> Unit, onTrim: (Long) -> Unit,
 ) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(state.filming) { while (state.filming) { now = System.currentTimeMillis(); delay(250) } }
     val saved = state.saved
     val (title, detail) = when {
         state.error != null -> "Camera problem" to state.error
+        state.rescuing -> "Saving your climb" to null
         state.filming -> "Filming ${seconds(now - state.filmingSinceMs)}" to null
-        saved != null -> (if (saved.isSend) "Send saved" else "Attempt saved") to "Ready for the next climb."
+        saved != null -> (if (saved.isSend) "Send saved" else "Attempt saved") to null
         state.ready -> "Ready" to "Climb whenever you like. Filming starts and stops by itself."
         else -> "Fit the whole route" to "Prop the phone up so the last hold is near the top of the bright area. Then just climb."
     }
@@ -169,6 +179,11 @@ internal fun Live(
                 )
             }
             if (detail != null) Text(detail, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), color = Dust, style = MaterialTheme.typography.bodyMedium)
+            if (saved != null && !state.filming && !state.rescuing && state.error == null) {
+                val button = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
+                if (saved.rescued) QuietButton("Trim it", button) { onTrim(saved.clipId) }
+                else QuietButton(if (saved.isSend) "Not a send" else "It was a send", button) { onCorrect(!saved.isSend) }
+            }
         }
         Spacer(Modifier.weight(1f))
         // Not while a climb is filmed by itself: the ground must stay where it is in the picture
@@ -177,10 +192,34 @@ internal fun Live(
         }
         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
             if (state.byHand) MainButton("Stop filming", Modifier.weight(1f), onClick = onByHand)
-            else if (!state.filming) {
-                if (saved != null) QuietButton(if (saved.isSend) "Not a send" else "It was a send", Modifier.weight(1f)) { onCorrect(!saved.isSend) }
-                QuietButton("Film by hand", Modifier.weight(1f), onClick = onByHand)
+            else {
+                QuietButton("Missed a climb?", Modifier.weight(1f), enabled = !state.rescuing, onClick = onMissed)
+                if (!state.filming) QuietButton("Film by hand", Modifier.weight(1f), onClick = onByHand)
             }
+        }
+    }
+}
+
+/** For a climb that was not filmed, or not from the start. rewindMs is null if the phone is too full to keep the last minutes. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MissedSheet(rewindMs: Long?, onClose: () -> Unit, onSave: (Boolean) -> Unit) = ModalBottomSheet(onClose, containerColor = Panel) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 20.dp).navigationBarsPadding(), Arrangement.spacedBy(14.dp)) {
+        if (rewindMs != null && rewindMs >= 2000) {
+            Text(if (rewindMs > 115_000) "Save the last 2 minutes?" else "Save the last ${seconds(rewindMs)}?", style = MaterialTheme.typography.headlineSmall)
+            Text("For a climb that wasn't filmed, or not from the start. Trim it now or later.", color = Dust)
+            MainButton("It was a send", Modifier.fillMaxWidth()) { onSave(true) }
+            Button(
+                { onSave(false) }, Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = RoundedCornerShape(18.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Seam, contentColor = Chalk),
+            ) { Text("It was an attempt") }
+        } else {
+            Text("Nothing to save", style = MaterialTheme.typography.headlineSmall)
+            Text(
+                if (rewindMs == null) "Your phone is too full to keep the last 2 minutes. Free up 1 GB and open the camera again."
+                else "The camera has only just started. From now on, the last 2 minutes are kept.",
+                color = Dust,
+            )
         }
     }
 }

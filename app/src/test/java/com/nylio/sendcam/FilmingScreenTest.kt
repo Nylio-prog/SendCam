@@ -6,12 +6,15 @@ import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -19,11 +22,14 @@ import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.nylio.sendcam.camera.RecordState
 import com.nylio.sendcam.camera.Saved
 import com.nylio.sendcam.ui.Live
+import com.nylio.sendcam.ui.MissedSheet
 import com.nylio.sendcam.ui.SendCamTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -36,17 +42,28 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
-/** Tap and hold on the zoom button, on the real filming screen without a camera. Pictures go to app/build/screens. */
+/** The buttons of the filming screen: zoom and a missed climb, on the real filming screen without a camera. Pictures go to app/build/screens. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h891dp-xxhdpi")
-class ZoomButtonTest {
+@Config(sdk = [34], application = Application::class, qualifiers = "w360dp-h780dp-xxhdpi")
+class FilmingScreenTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private var zoom by mutableFloatStateOf(1f)
     private var state by mutableStateOf(RecordState(widest = .6f, closest = 30f, saved = Saved(1, false)))
 
+    private var missed by mutableStateOf(false)
+    private var rewindMs: Long? = 120_000
+    private var corrected: Boolean? = null
+    private var rescued: Boolean? = null
+    private var trimmed = 0L
+
     @Before fun show() = rule.setContent {
-        SendCamTheme { Box(Modifier.fillMaxSize().background(Color(0xFF6B7B86))) { Live(state, zoom, {}, { zoom = it }, {}, {}) } }
+        SendCamTheme { Box(Modifier.fillMaxSize().background(Color.Black)) {
+            Box(Modifier.align(Alignment.Center).fillMaxWidth().aspectRatio(9f / 16).background(Color(0xFF4A5660)))
+            Box(Modifier.align(Alignment.Center).fillMaxWidth().aspectRatio(4f / 5).background(Color(0xFF6B7B86)))
+            Live(state, zoom, {}, { zoom = it }, { corrected = it }, {}, { missed = true }, { trimmed = it })
+            if (missed) MissedSheet(rewindMs, { missed = false }) { rescued = it; missed = false }
+        } }
     }
 
     private fun touch(what: TouchInjectionScope.() -> Unit) {
@@ -60,6 +77,24 @@ class ZoomButtonTest {
         val shot = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         rule.runOnUiThread { view.draw(Canvas(shot)) }
         file.outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun missedClimbCanBeSaved() {
+        rule.onNodeWithText("It was a send").performClick()
+        assertEquals(true, corrected)
+        rule.onNodeWithText("Missed a climb?").performClick()
+        rule.onNodeWithText("Save the last 2 minutes?").assertExists()
+        rule.onNodeWithText("It was an attempt").performClick()
+        rule.waitForIdle()
+        assertEquals(false, rescued)
+        state = state.copy(saved = Saved(7, false, rescued = true)); rule.waitForIdle()
+        picture("rescued")
+        rule.onNodeWithText("Trim it").performClick()
+        assertEquals(7L, trimmed)
+        rewindMs = null
+        rule.onNodeWithText("Missed a climb?").performClick()
+        rule.onNodeWithText("Nothing to save").assertExists()
+        rule.onNodeWithText("too full", substring = true).assertExists()
     }
 
     @Test fun tapSwitchesBetweenWideAndOne() {
@@ -108,6 +143,7 @@ class ZoomButtonTest {
         assertEquals(1, shown())
         set(state.copy(filming = true))
         assertEquals(0, shown())
+        rule.onNodeWithText("Missed a climb?").assertExists() // the app may think it films something
         set(state.copy(byHand = true))
         assertEquals(1, shown())
     }

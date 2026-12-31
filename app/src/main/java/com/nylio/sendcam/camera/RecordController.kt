@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 /** The clip that was just saved. */
-data class Saved(val clipId: Long, val isSend: Boolean)
+data class Saved(val clipId: Long, val isSend: Boolean, val rescued: Boolean = false)
 
 data class RecordState(
     val people: List<Person> = emptyList(),
@@ -33,6 +33,7 @@ data class RecordState(
     val byHand: Boolean = false,
     val filmingSinceMs: Long = 0,
     val saved: Saved? = null,
+    val rescuing: Boolean = false, // the last minutes are being saved
     val widest: Float = 1f, // smallest and largest zoom of this phone
     val closest: Float = 1f,
     val error: String? = null,
@@ -100,6 +101,28 @@ class RecordController(
         released = true
         recorder.analysisHandler.post { finder?.close(); finder = null }
         recorder.release()
+    }
+
+    /** How much of the last minutes can be saved. Null if the phone is too full to keep them. */
+    fun rewindMs(): Long? = recorder.rewind?.lengthMs()
+
+    /** Saves the last minutes, for a climb that was not filmed. Filming goes on meanwhile. */
+    fun rescue(isSend: Boolean) {
+        val rewind = recorder.rewind ?: return
+        if (_state.value.rescuing) return
+        _state.update { it.copy(rescuing = true) }
+        background.launch {
+            val takenAt = rewind.last().firstOrNull()?.wallMs ?: System.currentTimeMillis()
+            val rec = runCatching { rewind.saveTo(File(library.folder, "rescued_${System.currentTimeMillis()}.mp4")) }.getOrNull()
+            if (rec == null) {
+                _state.update { it.copy(rescuing = false, error = "The last minutes could not be saved. Check that your phone has free space.") }
+                return@launch
+            }
+            val length = (rec.endUs - rec.startUs) / 1000
+            runCatching { makeThumb(rec.file, length / 2) }
+            val id = library.addClip(sessionId, rec.file, takenAt, length, 0, length, isSend, unsure = true)
+            _state.update { it.copy(rescuing = false, saved = Saved(id, isSend, rescued = true)) }
+        }
     }
 
     /** The guess was wrong. */

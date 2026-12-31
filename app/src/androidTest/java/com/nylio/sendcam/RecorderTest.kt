@@ -4,11 +4,13 @@ import android.content.Intent
 import android.graphics.SurfaceTexture
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.media.MediaMetadataRetriever
 import android.view.Surface
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.nylio.sendcam.camera.Recorded
 import com.nylio.sendcam.camera.Recorder
+import com.nylio.sendcam.camera.saveTo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -60,6 +62,19 @@ class RecorderTest {
                 }
                 assertEquals(1 to 1, video to audio)
                 recorder.stop()
+            }
+            // Two rounds of about 13 s, with the camera off in between, saved after it stopped
+            val rewind = recorder.rewind!!
+            val begun = System.nanoTime()
+            val saved = rewind.saveTo(file)!!
+            android.util.Log.i("RecorderTest", "rewind: ${rewind.lengthMs()} ms, ${file.length() / 1_000_000} MB, saved in ${(System.nanoTime() - begun) / 1_000_000} ms")
+            assertTrue("${rewind.lengthMs()} ms", rewind.lengthMs() in 22_000..29_000)
+            MediaMetadataRetriever().run {
+                setDataSource(file.path)
+                val length = extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong()
+                assertEquals((saved.endUs - saved.startUs) / 1000f, length.toFloat(), 300f)
+                for (at in listOf(1_000L, length / 2, length - 1_000)) assertNotNull("picture at $at ms", getFrameAtTime(at * 1000))
+                release()
             }
         } finally {
             recorder.release()
