@@ -93,7 +93,6 @@ Videos, poses and models are git-ignored. `clips.json` and `data/raw.json` (loca
 
 1. Use it in a real session, and see how it copes with other climbers in the picture.
 2. Find the climbs in imported videos, instead of importing them as one clip. Now possible, as no holds need to be marked.
-3. Follow the climber with the crop.
 
 RTMPose and YOLOX are under the Apache license 2.0 (see `licenses/`).
 
