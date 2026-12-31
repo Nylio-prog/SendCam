@@ -192,7 +192,7 @@ fun SessionScreen(
         AlertDialog(
             { confirm = null },
             title = { Text(if (all) "Delete this session?" else "Delete ${count(picked.size, "clip")}?") },
-            text = { Text((if (all) "Its ${count(session.clips.size, "clip")} will be gone from the app. " else "") + "Copies already saved to your gallery stay there.") },
+            text = { Text((if (all) "Its ${count(session.clips.size, "clip")} will be gone from the app. " else "") + "Copies in your gallery stay there.") },
             confirmButton = {
                 TextButton({
                     confirm = null

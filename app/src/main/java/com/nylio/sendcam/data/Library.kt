@@ -7,10 +7,12 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -33,6 +35,9 @@ data class Clip(
     val cropCenter: Float, // middle of the 4:5 crop, as a fraction of the height
     val savedUri: String?, // the copy in the gallery, when there is one for this trim
     val attemptSince: Long, // when it was added or moved to the attempts, whatever day it was filmed
+    val muted: Boolean, // plays and is saved without sound
+    val copyUri: String?, // the full copy in the gallery, made by itself
+    val copyPending: Int, // NO_COPY, COPY or REFRESH_COPY
 ) {
     val thumb get() = File(file.parentFile, file.nameWithoutExtension + ".jpg")
     val lengthMs get() = trimEndMs - trimStartMs
@@ -49,6 +54,17 @@ data class Session(val id: Long, val startedAt: Long, val clips: List<Clip>, val
     val isEmpty get() = clips.isEmpty() && deletedAttempts == 0
     val date: LocalDate get() = dateOf(startedAt)
     val lastActivity get() = max(startedAt, clips.maxOfOrNull { it.takenAt } ?: 0L)
+}
+
+const val NO_COPY = 0
+const val COPY = 1
+const val REFRESH_COPY = 2 // the cut changed: only if the copy is still in the gallery
+
+const val DEFAULT_ALBUM = "Movies/SendCam"
+
+/** Folders in the gallery. Null: clips of this kind are not copied by themselves. */
+data class Albums(val sends: String? = null, val attempts: String? = null, val instagram: String = DEFAULT_ALBUM) {
+    fun of(isSend: Boolean) = if (isSend) sends else attempts
 }
 
 const val KEEP_ATTEMPTS_MS = 24 * 3_600_000L
@@ -76,6 +92,16 @@ class Library internal constructor(context: Context) {
 
     /** The setting to delete attempts after 24 hours. Off unless the user turns it on. */
     val deletesAttempts: StateFlow<Boolean> = _deletesAttempts
+
+    private val _albums = MutableStateFlow(
+        Albums(settings.getString(SENDS, null), settings.getString(ATTEMPTS, null), settings.getString(INSTAGRAM, null) ?: DEFAULT_ALBUM),
+    )
+
+    /** Where clips are copied to in the gallery. */
+    val albums: StateFlow<Albums> = _albums
+
+    /** The camera is in use. Copies wait, so that they never slow down filming. */
+    val filming = MutableStateFlow(false)
 
     /** Clips are being saved to the gallery, so none may be deleted by itself. */
     @Volatile var saving = false
@@ -106,7 +132,7 @@ class Library internal constructor(context: Context) {
             long("id"), long("session_id"), File(folder, text("file")), long("taken_at"), long("duration"),
             long("trim_start"), long("trim_end"), long("is_send") == 1L, long("unsure") == 1L, long("imported") == 1L,
             c.getFloat(c.getColumnIndexOrThrow("crop_center")), text("saved_uri"),
-            long("attempt_since"),
+            long("attempt_since"), long("muted") == 1L, text("copy_uri"), long("copy_pending").toInt(),
         )
     }
 
@@ -127,9 +153,11 @@ class Library internal constructor(context: Context) {
                 put("duration", durationMs); put("trim_start", trimStartMs); put("trim_end", trimEndMs)
                 put("is_send", isSend); put("unsure", unsure); put("imported", imported); put("crop_center", cropCenter)
                 put("attempt_since", System.currentTimeMillis())
+                put("copy_pending", if (!imported && _albums.value.of(isSend) != null) COPY else NO_COPY) // imported ones are in the gallery already
             },
         )
         reload()
+        copyLater()
         return id
     }
 
@@ -138,16 +166,67 @@ class Library internal constructor(context: Context) {
         reload()
     }
 
-    fun setSend(ids: Collection<Long>, isSend: Boolean) = edit(ids) {
-        put("is_send", isSend); put("unsure", false)
-        if (!isSend) put("attempt_since", System.currentTimeMillis()) // a send moved by mistake is not deleted at once
+    fun setSend(ids: Collection<Long>, isSend: Boolean) = scope.launch {
+        val copy = if (_albums.value.of(isSend) != null) COPY else NO_COPY
+        ids.forEach {
+            // The copy follows to the other album, or goes away if that kind is not copied. It is only a copy.
+            db.writableDatabase.execSQL(
+                "UPDATE clip SET copy_pending = CASE WHEN is_send=? OR imported=1 THEN copy_pending WHEN copy_uri IS NOT NULL THEN $COPY ELSE $copy END, " +
+                    "is_send=?, unsure=0 WHERE id=?",
+                arrayOf(if (isSend) 1 else 0, if (isSend) 1 else 0, it),
+            )
+            // A send moved by mistake is not deleted at once
+            if (!isSend) db.writableDatabase.execSQL("UPDATE clip SET attempt_since=? WHERE id=?", arrayOf(System.currentTimeMillis(), it))
+        }
+        reload()
+        copyLater()
     }
+
 
     fun move(ids: Collection<Long>, sessionId: Long) = edit(ids) { put("session_id", sessionId) }
     fun setSaved(id: Long, uri: String) = edit(listOf(id)) { put("saved_uri", uri) }
-    fun setCut(id: Long, startMs: Long, endMs: Long, cropCenter: Float) = edit(listOf(id)) {
-        put("trim_start", startMs); put("trim_end", endMs); put("crop_center", cropCenter); put("unsure", false)
-        putNull("saved_uri")
+    fun setCut(id: Long, startMs: Long, endMs: Long, cropCenter: Float) = scope.launch {
+        db.writableDatabase.execSQL(
+            "UPDATE clip SET copy_pending = CASE WHEN trim_start=? AND trim_end=? THEN copy_pending ELSE $REFRESH END, " +
+                "trim_start=?, trim_end=?, crop_center=?, unsure=0, saved_uri=NULL WHERE id=?",
+            arrayOf(startMs, endMs, startMs, endMs, cropCenter, id),
+        )
+        reload()
+        copyLater()
+    }
+
+    fun setMuted(id: Long, muted: Boolean) = scope.launch {
+        db.writableDatabase.execSQL("UPDATE clip SET copy_pending = $REFRESH, muted=?, saved_uri=NULL WHERE id=?", arrayOf(if (muted) 1 else 0, id))
+        reload()
+        copyLater()
+    }
+
+    /** From now on. Clips that exist already stay where they are. */
+    fun setAlbums(albums: Albums) {
+        settings.edit().putString(SENDS, albums.sends).putString(ATTEMPTS, albums.attempts).putString(INSTAGRAM, albums.instagram).apply()
+        _albums.value = albums
+    }
+
+    /** Starts the copies to the gallery, if any are waiting. */
+    fun copyLater() = scope.launch {
+        if (nextToCopy(emptySet()) != null) GalleryCopyJob.schedule(app)
+    }
+
+    internal fun nextToCopy(except: Set<Long>): Clip? =
+        db.readableDatabase.query("clip", null, "copy_pending<>$NO_COPY", null, null, null, "taken_at").use { c ->
+            while (c.moveToNext()) clip(c).let { if (it.id !in except) return it }
+            null
+        }
+
+    /** Remembers the copy of this clip. False if the clip was changed or deleted while it was copied. */
+    internal suspend fun setCopied(clip: Clip, uri: String?): Boolean = withContext(scope.coroutineContext.minusKey(Job)) {
+        val done = db.writableDatabase.update(
+            "clip", ContentValues().apply { put("copy_uri", uri); put("copy_pending", NO_COPY) },
+            "id=? AND trim_start=? AND trim_end=? AND is_send=? AND muted=?",
+            arrayOf("${clip.id}", "${clip.trimStartMs}", "${clip.trimEndMs}", if (clip.isSend) "1" else "0", if (clip.muted) "1" else "0"),
+        ) > 0
+        reload()
+        done
     }
 
     /** Moves the session and its clips to another day. */
@@ -189,7 +268,7 @@ class Library internal constructor(context: Context) {
         if (!_deletesAttempts.value || saving) return@launch
         val old = db.readableDatabase.query("clip", null, "is_send=0", null, null, null, null).use { c ->
             buildList { while (c.moveToNext()) add(clip(c)) }
-        }.filter { it.timeLeft(now) <= 0 }
+        }.filter { it.timeLeft(now) <= 0 && (it.copyPending == NO_COPY || _albums.value.attempts == null) } // copied first
         old.forEach {
             if (!it.file.delete() && it.file.exists()) return@forEach // try again next time
             it.thumb.delete()
@@ -211,7 +290,7 @@ class Library internal constructor(context: Context) {
         clip.thumb.delete()
     }
 
-    private class Db(context: Context) : SQLiteOpenHelper(context, "library.db", null, 2) {
+    private class Db(context: Context) : SQLiteOpenHelper(context, "library.db", null, 3) {
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL("CREATE TABLE session (id INTEGER PRIMARY KEY, started_at INTEGER NOT NULL, deleted_attempts INTEGER NOT NULL DEFAULT 0)")
             db.execSQL(
@@ -219,7 +298,8 @@ class Library internal constructor(context: Context) {
                     "taken_at INTEGER NOT NULL, duration INTEGER NOT NULL, trim_start INTEGER NOT NULL, " +
                     "trim_end INTEGER NOT NULL, is_send INTEGER NOT NULL, unsure INTEGER NOT NULL, " +
                     "imported INTEGER NOT NULL, crop_center REAL NOT NULL, saved_uri TEXT, " +
-                    "attempt_since INTEGER NOT NULL DEFAULT 0)",
+                    "attempt_since INTEGER NOT NULL DEFAULT 0, muted INTEGER NOT NULL DEFAULT 0, copy_uri TEXT, " +
+                    "copy_pending INTEGER NOT NULL DEFAULT 0)",
             )
         }
 
@@ -229,11 +309,20 @@ class Library internal constructor(context: Context) {
                 db.execSQL("ALTER TABLE clip ADD COLUMN attempt_since INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("UPDATE clip SET attempt_since = ${System.currentTimeMillis()}") // 24 hours from now
             }
+            if (oldVersion < 3) {
+                db.execSQL("ALTER TABLE clip ADD COLUMN muted INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE clip ADD COLUMN copy_uri TEXT")
+                db.execSQL("ALTER TABLE clip ADD COLUMN copy_pending INTEGER NOT NULL DEFAULT 0")
+            }
         }
     }
 
     companion object {
         private const val DELETE_ATTEMPTS = "delete_attempts"
+        private const val SENDS = "album_sends"
+        private const val ATTEMPTS = "album_attempts"
+        private const val INSTAGRAM = "album_instagram"
+        private const val REFRESH = "CASE WHEN copy_pending=$COPY THEN $COPY WHEN copy_uri IS NOT NULL THEN $REFRESH_COPY ELSE $NO_COPY END"
         @Volatile private var instance: Library? = null
         fun get(context: Context) = instance ?: synchronized(this) { instance ?: Library(context).also { instance = it } }
     }

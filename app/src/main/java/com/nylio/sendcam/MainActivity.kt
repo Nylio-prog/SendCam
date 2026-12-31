@@ -39,7 +39,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        Library.get(this).deleteOldAttempts()
+        Library.get(this).run { deleteOldAttempts(); copyLater() }
     }
 }
 

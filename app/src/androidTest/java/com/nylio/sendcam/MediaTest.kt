@@ -4,11 +4,13 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.nylio.sendcam.data.Albums
 import com.nylio.sendcam.data.Library
 import com.nylio.sendcam.data.dateOf
 import com.nylio.sendcam.data.importVideo
 import com.nylio.sendcam.data.readVideo
 import com.nylio.sendcam.data.saveForInstagram
+import com.nylio.sendcam.data.updateCopy
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
@@ -50,6 +52,35 @@ class MediaTest {
             }
         } finally {
             context.contentResolver.delete(saved, null, null)
+        }
+    }
+
+    @Test fun fullCopyWithoutSound() = runBlocking<Unit> {
+        val library = Library.get(context)
+        val file = File(context.filesDir, "media/original.mp4").copyTo(File(library.folder, "copy_test.mp4"), true)
+        val before = library.albums.value
+        library.setAlbums(Albums(sends = "Movies/SendCamTest"))
+        val id = library.addClip(library.newSession(), file, System.currentTimeMillis(), 6000, 1500, 5500, true)
+        library.setMuted(id, true).join()
+        fun clip() = library.sessions.value!!.flatMap { it.clips }.single { it.id == id }
+        try {
+            updateCopy(context, library, clip())
+            val copy = Uri.parse(clip().copyUri)
+            MediaMetadataRetriever().run {
+                setDataSource(context, copy)
+                val w = extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)!!.toInt()
+                val h = extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)!!.toInt()
+                assertEquals("the whole picture", 16f / 9, maxOf(w, h).toFloat() / minOf(w, h), .02f)
+                assertEquals(4000f, extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toFloat(), 150f)
+                assertEquals(null, extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO))
+                release()
+            }
+            library.setSend(listOf(id), false).join() // attempts are not copied, so the copy goes away
+            updateCopy(context, library, clip())
+            assertTrue(runCatching { context.contentResolver.openFileDescriptor(copy, "r")!!.close() }.isFailure)
+        } finally {
+            library.setAlbums(before)
+            library.deleteClips(listOf(clip())).join()
         }
     }
 }

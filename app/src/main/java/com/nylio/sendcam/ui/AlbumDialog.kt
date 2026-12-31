@@ -1,0 +1,81 @@
+package com.nylio.sendcam.ui
+
+import android.net.Uri
+import android.provider.DocumentsContract
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import com.nylio.sendcam.data.Albums
+import com.nylio.sendcam.data.DEFAULT_ALBUM
+
+enum class Copies(val title: String, val album: (Albums) -> String?, val with: (Albums, String?) -> Albums) {
+    Sends("Sends", { it.sends }, { all, album -> all.copy(sends = album) }),
+    Attempts("Attempts", { it.attempts }, { all, album -> all.copy(attempts = album) }),
+    Instagram("Saved for Instagram", { it.instagram }, { all, album -> all.copy(instagram = album ?: DEFAULT_ALBUM) }),
+}
+
+private const val STORAGE = "com.android.externalstorage.documents"
+
+/** The gallery names an album after its folder. */
+fun albumName(folder: String) = folder.substringAfterLast('/')
+
+/** "primary:DCIM/Climbing" as "DCIM/Climbing". Null where Android lets no app add videos. */
+fun videoFolder(documentId: String): String? = documentId.removePrefix("primary:").trimEnd('/')
+    .takeIf { documentId.startsWith("primary:") && it.substringBefore('/') in listOf("DCIM", "Movies", "Pictures") }
+
+@Composable
+fun AlbumDialog(kind: Copies, current: String?, onClose: () -> Unit, onChoose: (String?) -> Unit) {
+    var refused by remember { mutableStateOf(false) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val folder = if (uri.authority == STORAGE) videoFolder(DocumentsContract.getTreeDocumentId(uri)) else null
+        if (folder != null) onChoose(folder) else refused = true
+    }
+    val options = buildList {
+        if (kind != Copies.Instagram) add(null)
+        add(DEFAULT_ALBUM)
+        if (current != null && current != DEFAULT_ALBUM) add(current)
+    }
+    AlertDialog(
+        onClose,
+        title = { Text(kind.title) },
+        text = {
+            Column {
+                options.forEach { folder ->
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 52.dp).selectable(folder == current, role = Role.RadioButton) { onChoose(folder) },
+                        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+                    ) {
+                        RadioButton(folder == current, null, colors = RadioButtonDefaults.colors(selectedColor = Chalk, unselectedColor = Dust))
+                        Text(folder?.let(::albumName) ?: "Don't copy", color = Chalk)
+                    }
+                }
+                if (refused) Text("Choose a folder inside Movies, Pictures or DCIM.", Modifier.padding(top = 8.dp), color = Chalk)
+            }
+        },
+        confirmButton = {
+            TextButton({ pick.launch(DocumentsContract.buildDocumentUri(STORAGE, "primary:Movies")) }) { Text("Another album") }
+        },
+        dismissButton = { TextButton(onClose) { Text("Cancel", color = Chalk) } },
+    )
+}

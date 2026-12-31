@@ -1,14 +1,18 @@
 package com.nylio.sendcam.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.AlertDialog
@@ -30,15 +34,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.nylio.sendcam.data.Library
+import com.nylio.sendcam.data.NO_COPY
 
 @Composable
 fun SettingsScreen(library: Library, onBack: () -> Unit) {
     val deletes by library.deletesAttempts.collectAsState()
     val sessions by library.sessions.collectAsState()
     val old = sessions.orEmpty().sumOf { s -> s.attempts.count { it.timeLeft() <= 0 } }
+    val albums by library.albums.collectAsState()
+    var choosing by rememberSaveable { mutableStateOf<Copies?>(null) }
+    val waiting = sessions.orEmpty().sumOf { s -> s.clips.count { it.copyPending != NO_COPY } }
     var confirm by rememberSaveable { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().background(Wall).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(Wall).statusBarsPadding().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
         IconButton(onBack, Modifier.padding(4.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
         Text("Settings", Modifier.padding(start = 20.dp, bottom = 12.dp), style = MaterialTheme.typography.headlineLarge)
         Row(
@@ -60,10 +68,31 @@ fun SettingsScreen(library: Library, onBack: () -> Unit) {
             )
         }
         Text(
-            "Videos filmed here stay inside SendCam, so Google Photos and Drive don't back them up. A deleted attempt can't be recovered.",
+            if (albums.attempts == null) "Attempts are only stored inside SendCam, so a deleted one can't be recovered."
+            else "Copies of attempts in your gallery are not deleted.",
+            Modifier.padding(horizontal = 20.dp), color = Dust,
+        )
+        Text("Gallery albums", Modifier.padding(start = 20.dp, top = 36.dp, bottom = 4.dp), style = MaterialTheme.typography.headlineSmall)
+        Text(
+            "Clips stay inside SendCam unless you copy them to an album, where Google Photos or Drive can back them up.",
+            Modifier.padding(horizontal = 20.dp), color = Dust,
+        )
+        Copies.entries.forEach { kind ->
+            Column(
+                Modifier.fillMaxWidth().clickable(onClickLabel = "Choose album") { choosing = kind }.padding(horizontal = 20.dp, vertical = 14.dp),
+                Arrangement.spacedBy(4.dp),
+            ) {
+                Text(kind.title, style = MaterialTheme.typography.titleMedium)
+                Text(kind.album(albums)?.let(::albumName) ?: "Not copied", color = Dust)
+            }
+        }
+        if (albums.sends != null || albums.attempts != null) Text(
+            "New climbs are copied when you stop filming, trimmed and in full 9:16. Each copy takes up extra space." +
+                if (waiting > 0) " ${count(waiting, "clip")} waiting." else "",
             Modifier.padding(horizontal = 20.dp), color = Dust,
         )
     }
+    choosing?.let { kind -> AlbumDialog(kind, kind.album(albums), { choosing = null }) { library.setAlbums(kind.with(albums, it)); choosing = null } }
     if (confirm) AlertDialog(
         { confirm = false },
         title = { Text("Delete ${count(old, "attempt")} now?") },

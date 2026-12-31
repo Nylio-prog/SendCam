@@ -22,6 +22,10 @@ import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.Transformer
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -96,7 +100,7 @@ suspend fun importVideo(context: Context, video: VideoInfo, sessionId: Long, isS
     }
 }
 
-/** Trims the clip, crops it to 4:5 and saves it in the gallery album "SendCam". Returns its address. */
+/** Trims the clip, crops it to 4:5 and saves it in the gallery. Returns its address. */
 @OptIn(UnstableApi::class)
 suspend fun saveForInstagram(context: Context, clip: Clip): Uri {
     clip.savedUri?.let { saved ->
@@ -106,17 +110,60 @@ suspend fun saveForInstagram(context: Context, clip: Clip): Uri {
         }
         if (exists) return uri
     }
-    val out = File(context.cacheDir, "export_${clip.id}.mp4")
     val (width, height) = withContext(Dispatchers.IO) { uprightSize(clip.file) }
+    val library = Library.get(context)
+    return export(context, clip, cropEffects(width, height, clip.cropCenter), library.albums.value.instagram, "SendCam") {
+        library.setSaved(clip.id, it.toString())
+    }
+}
+
+/** Makes, replaces or removes the full copy of a clip in the gallery, as the settings and the clip ask for now. */
+internal suspend fun updateCopy(
+    context: Context, library: Library, clip: Clip,
+    export: suspend (Context, Clip, String, suspend (Uri) -> Unit) -> Unit =
+        { c, it, folder, done -> export(c, it, emptyList(), folder, if (it.isSend) "Send" else "Attempt", done) },
+) {
+    val album = library.albums.value.of(clip.isSend)
+    val old = clip.copyUri?.let(Uri::parse)
+    suspend fun remove(uri: Uri) = withContext(Dispatchers.IO) { runCatching { context.contentResolver.delete(uri, null, null) } }
+    if (album == null) {
+        if (library.setCopied(clip, null) && old != null) remove(old)
+        return
+    }
+    if (clip.copyPending == REFRESH_COPY && (old == null || !withContext(Dispatchers.IO) { inGallery(context, old) })) {
+        library.setCopied(clip, clip.copyUri) // the user removed the copy, so it stays away
+        return
+    }
+    export(context, clip, album) { new ->
+        // The old copy goes only when the new one is complete
+        if (library.setCopied(clip, new.toString())) old?.let { remove(it) } else remove(new)
+    }
+}
+
+private fun inGallery(context: Context, uri: Uri) =
+    context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns._ID), null, null, null)?.use { it.moveToFirst() } == true
+
+/** From the moment the video is in the gallery until [done] has run it can't be cancelled, so none is left behind. */
+private suspend fun export(context: Context, clip: Clip, effects: List<Effect>, album: String, name: String, done: suspend (Uri) -> Unit): Uri {
+    val out = File(context.cacheDir, "export_${name}_${clip.id}.mp4")
     try {
-        withContext(Dispatchers.Main) { transform(context, clip, out, cropEffects(width, height, clip.cropCenter)) }
-        val uri = withContext(Dispatchers.IO) { addToGallery(context, clip, out) }
-        Library.get(context).setSaved(clip.id, uri.toString())
-        return uri
+        withContext(Dispatchers.Main) { transform(context, clip, out, effects) }
+        return withContext(NonCancellable + Dispatchers.IO) { addToGallery(context, clip, out, album, name).also { done(it) } }
     } finally {
         out.delete()
     }
 }
+
+/** Up to [count] small pictures spread over the video, one after the other. */
+fun frames(clip: Clip, count: Int): Flow<Bitmap> = flow {
+    retriever { r ->
+        r.setDataSource(clip.file.path)
+        for (i in 0 until count) {
+            val at = clip.durationMs * 1000 * (2 * i + 1) / (2 * count)
+            emit(r.getScaledFrameAtTime(at, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 135, 240) ?: break)
+        }
+    }
+}.flowOn(Dispatchers.IO)
 
 private fun uprightSize(file: File): Pair<Int, Int> = retriever { r ->
     r.setDataSource(file.path)
@@ -155,18 +202,18 @@ private suspend fun transform(context: Context, clip: Clip, out: File, effects: 
                     done.resumeWithException(e)
             })
             .build()
-        transformer.start(EditedMediaItem.Builder(item).setEffects(Effects(emptyList(), effects)).build(), out.path)
+        transformer.start(EditedMediaItem.Builder(item).setEffects(Effects(emptyList(), effects)).setRemoveAudio(clip.muted).build(), out.path)
         done.invokeOnCancellation {
             android.os.Handler(android.os.Looper.getMainLooper()).post { transformer.cancel() }
         }
     }
 
-private fun addToGallery(context: Context, clip: Clip, file: File): Uri {
+private fun addToGallery(context: Context, clip: Clip, file: File, album: String, name: String): Uri {
     val taken = LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(clip.takenAt), ZoneId.systemDefault())
     val values = ContentValues().apply {
-        put(MediaStore.Video.Media.DISPLAY_NAME, "SendCam_" + taken.format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")) + ".mp4")
+        put(MediaStore.Video.Media.DISPLAY_NAME, "${name}_" + taken.format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")) + ".mp4")
         put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-        put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/SendCam")
+        put(MediaStore.Video.Media.RELATIVE_PATH, album)
         put(MediaStore.Video.Media.DATE_TAKEN, clip.takenAt)
         put(MediaStore.Video.Media.IS_PENDING, 1)
     }

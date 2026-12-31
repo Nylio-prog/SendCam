@@ -55,6 +55,7 @@ class RecordController(
     private var ending: Climb? = null // over, still filming the seconds after it
 
     fun start(surface: Surface, zoom: Float) {
+        library.filming.value = true
         _state.update { it.copy(error = null) }
         recorder.start(surface, zoom)
         _state.update { it.copy(widest = recorder.zoomRange.lower) }
@@ -80,6 +81,8 @@ class RecordController(
         }
         done.await(2, java.util.concurrent.TimeUnit.SECONDS)
         recorder.stop()
+        library.filming.value = false
+        library.copyLater()
     }
 
     fun release() {

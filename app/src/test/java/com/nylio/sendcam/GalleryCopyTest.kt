@@ -1,0 +1,238 @@
+package com.nylio.sendcam
+
+import android.app.Application
+import android.app.job.JobScheduler
+import android.content.ContentProvider
+import android.content.ContentUris
+import android.content.ContentValues
+import android.content.Context
+import android.database.MatrixCursor
+import android.database.sqlite.SQLiteDatabase
+import android.net.Uri
+import android.provider.MediaStore
+import com.nylio.sendcam.data.Albums
+import com.nylio.sendcam.data.COPY
+import com.nylio.sendcam.data.Clip
+import com.nylio.sendcam.data.GalleryCopyJob
+import com.nylio.sendcam.data.Library
+import com.nylio.sendcam.data.NO_COPY
+import com.nylio.sendcam.data.updateCopy
+import com.nylio.sendcam.ui.videoFolder
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.io.File
+import java.io.IOException
+
+private const val HOUR = 3_600_000L
+
+/** A gallery that only remembers which videos it holds, and in which album. */
+class FakeGallery : ContentProvider() {
+    val videos = sortedMapOf<Long, String>()
+    private var last = 0L
+    override fun onCreate() = true
+    override fun insert(uri: Uri, values: ContentValues?): Uri {
+        videos[++last] = values!!.getAsString(MediaStore.Video.Media.RELATIVE_PATH)
+        return ContentUris.withAppendedId(uri, last)
+    }
+    override fun delete(uri: Uri, s: String?, a: Array<out String>?) = if (videos.remove(ContentUris.parseId(uri)) != null) 1 else 0
+    override fun query(uri: Uri, p: Array<out String>?, s: String?, a: Array<out String>?, o: String?) =
+        MatrixCursor(arrayOf("_id")).apply { ContentUris.parseId(uri).let { if (it in videos) addRow(arrayOf(it)) } }
+    override fun update(uri: Uri, v: ContentValues?, s: String?, a: Array<out String>?) = 1
+    override fun getType(uri: Uri) = "video/mp4"
+}
+
+/** Copies in the gallery: which clips, where, and that they follow the clip. The export itself runs only on a phone. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class GalleryCopyTest {
+    private val app = RuntimeEnvironment.getApplication()
+    private val now = System.currentTimeMillis()
+    private lateinit var gallery: FakeGallery
+    private lateinit var library: Library
+    private var session = 0L
+
+    @Before fun start() {
+        gallery = Robolectric.setupContentProvider(FakeGallery::class.java, MediaStore.AUTHORITY)
+        library = Library(app)
+        session = library.newSession()
+    }
+
+    private fun add(name: String, send: Boolean, imported: Boolean = false): Long {
+        File(library.folder, "$name.mp4").writeText("video")
+        return library.addClip(session, File(library.folder, "$name.mp4"), now, 9000, 0, 9000, send, imported = imported)
+    }
+    private fun clip(id: Long) = library.sessions.value!!.flatMap { it.clips }.single { it.id == id }
+    private val export: suspend (Context, Clip, String, suspend (Uri) -> Unit) -> Unit = { c, _, album, done ->
+        done(c.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, ContentValues().apply { put(MediaStore.Video.Media.RELATIVE_PATH, album) })!!)
+    }
+    private fun copyAll(export: suspend (Context, Clip, String, suspend (Uri) -> Unit) -> Unit = this.export) =
+        runBlocking { withTimeout(10_000) { GalleryCopyJob.copyAll(library) { updateCopy(app, library, it, export) } } }
+    private val albums get() = gallery.videos.values.toList()
+
+    @Test fun nothingIsCopiedByDefault() {
+        add("top", true); add("fall", false)
+        runBlocking { library.copyLater().join() }
+        assertNull(app.getSystemService(JobScheduler::class.java).getPendingJob(2))
+        assertFalse(copyAll())
+        assertEquals(emptyList<String>(), albums)
+        assertEquals("Movies/SendCam", library.albums.value.instagram)
+    }
+
+    @Test fun onlyTheChosenKindIsCopiedOnceAndRemembered() {
+        val before = add("before", true)
+        library.setAlbums(Albums(sends = "DCIM/Climbing"))
+        val top = add("top", true)
+        val fall = add("fall", false)
+        val imported = add("imported", true, imported = true)
+        runBlocking { library.copyLater().join() }
+        app.getSystemService(JobScheduler::class.java).getPendingJob(2)!!.let {
+            assertNotNull(app.packageManager.getServiceInfo(it.service, 0))
+        }
+        copyAll(); copyAll()
+        assertEquals(listOf("DCIM/Climbing"), albums)
+        assertNotNull(clip(top).copyUri)
+        listOf(before, fall, imported).forEach { assertNull(clip(it).copyUri) }
+        assertEquals("DCIM/Climbing", Library(app).albums.value.sends)
+    }
+
+    @Test fun eachKindHasItsAlbum() {
+        library.setAlbums(Albums("Movies/Sends", "Movies/Falls"))
+        val top = add("top", true); add("fall", false)
+        copyAll()
+        assertEquals(listOf("Movies/Sends", "Movies/Falls"), albums)
+        runBlocking { library.setSend(listOf(top), false).join() } // a wrong guess
+        copyAll()
+        assertEquals(listOf("Movies/Falls", "Movies/Falls"), albums)
+    }
+
+    @Test fun copyGoesAwayWhenItsKindIsNotCopied() {
+        library.setAlbums(Albums(sends = "Movies/Sends"))
+        val id = add("top", true)
+        copyAll()
+        runBlocking { library.setSend(listOf(id), false).join() }
+        copyAll()
+        assertEquals(emptyList<String>(), albums)
+        assertNull(clip(id).copyUri)
+        assertTrue("the clip itself stays", clip(id).file.exists())
+        runBlocking { library.setSend(listOf(id), true).join() }
+        copyAll()
+        assertEquals(1, albums.size)
+    }
+
+    @Test fun trimAndSoundReplaceTheCopyUnlessTheUserRemovedIt() {
+        library.setAlbums(Albums(sends = "Movies/Sends"))
+        val id = add("top", true)
+        copyAll()
+        val first = clip(id).copyUri
+        runBlocking { library.setCut(id, 0, 9000, .3f).join() } // only the 4:5 crop, which the full copy does not have
+        assertEquals(NO_COPY, clip(id).copyPending)
+        runBlocking { library.setCut(id, 1000, 8000, .3f).join() }
+        copyAll()
+        assertEquals(1, albums.size)
+        assertFalse(first == clip(id).copyUri)
+        runBlocking { library.setMuted(id, true).join() }
+        copyAll()
+        assertEquals(1, albums.size)
+        gallery.videos.clear()
+        runBlocking { library.setCut(id, 2000, 8000, .3f).join() }
+        assertFalse(copyAll())
+        assertEquals(emptyList<String>(), albums)
+    }
+
+    @Test fun changeDuringTheCopyIsNotLost() {
+        library.setAlbums(Albums(sends = "Movies/Sends"))
+        val id = add("top", true)
+        var times = 0
+        copyAll { c, clip, album, done ->
+            if (times++ == 0) library.setCut(id, 1000, 8000, .5f).join()
+            export(c, clip, album, done)
+        }
+        assertEquals(2, times)
+        assertEquals(1, albums.size)
+        assertEquals(NO_COPY, clip(id).copyPending)
+    }
+
+    @Test fun failedCopyIsKeptForLaterAndTheAttemptWithIt() {
+        library.setAlbums(Albums(attempts = "Movies/Falls"))
+        library.setDeletesAttempts(true)
+        val bad = add("bad", false); val good = add("good", false)
+        assertTrue(copyAll { c, clip, album, done -> if (clip.id == bad) throw IOException("full") else export(c, clip, album, done) })
+        assertEquals(COPY, clip(bad).copyPending)
+        runBlocking { library.deleteOldAttempts(now + 25 * HOUR).join() }
+        assertEquals(listOf(bad), library.sessions.value!!.single().attempts.map { it.id })
+        assertNull(library.sessions.value!!.single().clips.find { it.id == good })
+        assertEquals("the copy of the deleted attempt stays", 1, albums.size)
+        assertFalse(copyAll())
+        runBlocking { library.deleteOldAttempts(now + 25 * HOUR).join() }
+        assertEquals(2, library.sessions.value!!.single().attemptCount)
+        assertEquals(0, library.sessions.value!!.single().attempts.size)
+        assertEquals(2, albums.size)
+    }
+
+    @Test fun filmingStopsTheCopy() = runBlocking {
+        library.setAlbums(Albums(sends = "Movies/Sends"))
+        val id = add("top", true)
+        val begun = CompletableDeferred<Unit>()
+        val work = async(Dispatchers.Default) { GalleryCopyJob.copyAll(library) { begun.complete(Unit); awaitCancellation() } }
+        withTimeout(5000) { begun.await() }
+        library.filming.value = true
+        assertFalse(withTimeout(5000) { work.await() })
+        assertEquals(COPY, clip(id).copyPending)
+        library.filming.value = false
+        copyAll()
+        assertEquals(1, albums.size)
+    }
+
+    @Test fun folders() {
+        assertEquals("DCIM/Climbing", videoFolder("primary:DCIM/Climbing"))
+        assertEquals("Movies", videoFolder("primary:Movies"))
+        assertNull(videoFolder("primary:Download/x"))
+        assertNull(videoFolder("1A2B-3C4D:DCIM/Climbing")) // SD card
+    }
+}
+
+/** The library as version 0.5.0 left it. OldAttemptsTest has the one of 0.4.0. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class UpgradeTest {
+    @Test fun libraryOfVersion5IsKept() {
+        val app = RuntimeEnvironment.getApplication()
+        SQLiteDatabase.openOrCreateDatabase(app.getDatabasePath("library.db").apply { parentFile!!.mkdirs() }, null).use {
+            it.execSQL("CREATE TABLE session (id INTEGER PRIMARY KEY, started_at INTEGER NOT NULL, deleted_attempts INTEGER NOT NULL DEFAULT 0)")
+            it.execSQL(
+                "CREATE TABLE clip (id INTEGER PRIMARY KEY, session_id INTEGER NOT NULL, file TEXT NOT NULL, " +
+                    "taken_at INTEGER NOT NULL, duration INTEGER NOT NULL, trim_start INTEGER NOT NULL, " +
+                    "trim_end INTEGER NOT NULL, is_send INTEGER NOT NULL, unsure INTEGER NOT NULL, " +
+                    "imported INTEGER NOT NULL, crop_center REAL NOT NULL, saved_uri TEXT, attempt_since INTEGER NOT NULL DEFAULT 0)",
+            )
+            it.execSQL("INSERT INTO session VALUES (7, 1000, 4)")
+            it.execSQL("INSERT INTO clip VALUES (1, 7, 'a.mp4', 1000, 9000, 100, 8000, 1, 0, 0, 0.4, 'content://x', 55)")
+            it.version = 2
+        }
+        val library = Library(app)
+        while (library.sessions.value == null) Thread.sleep(5)
+        val session = library.sessions.value!!.single()
+        assertEquals(4, session.deletedAttempts)
+        session.clips.single().let {
+            assertEquals(100L to 8000L, it.trimStartMs to it.trimEndMs)
+            assertEquals(55L, it.attemptSince); assertEquals("content://x", it.savedUri)
+            assertFalse(it.muted); assertNull(it.copyUri); assertEquals(NO_COPY, it.copyPending)
+        }
+    }
+}

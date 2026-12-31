@@ -1,5 +1,6 @@
 package com.nylio.sendcam.ui
 
+import android.graphics.Bitmap
 import android.net.Uri
 import android.view.LayoutInflater
 import androidx.annotation.OptIn
@@ -28,8 +29,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RangeSlider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,6 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,7 +65,10 @@ import com.nylio.sendcam.data.Clip
 import com.nylio.sendcam.data.CROP_HEIGHT
 import com.nylio.sendcam.data.Library
 import com.nylio.sendcam.data.Session
+import com.nylio.sendcam.data.frames
 import kotlinx.coroutines.delay
+
+
 
 @OptIn(UnstableApi::class)
 @Composable
@@ -76,6 +79,11 @@ fun ClipScreen(clip: Clip, sessions: List<Session>, library: Library, onBack: ()
     var center by remember(clip.id) { mutableFloatStateOf(clip.cropCenter) }
     var playing by remember { mutableStateOf(true) }
     var aspect by remember { mutableFloatStateOf(9f / 16f) }
+    var position by remember(clip.id) { mutableFloatStateOf(clip.trimStartMs.toFloat()) }
+    var target by remember(clip.id) { mutableStateOf<Float?>(null) } // where the finger wants to be
+    var resume by remember(clip.id) { mutableStateOf(false) } // it was playing before the finger came down
+    var speed by remember(clip.id) { mutableFloatStateOf(1f) }
+    val pictures by produceState(emptyList<Bitmap>(), clip.id) { runCatching { frames(clip, SLOTS).collect { value = value + it } } }
     var menu by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
@@ -86,7 +94,7 @@ fun ClipScreen(clip: Clip, sessions: List<Session>, library: Library, onBack: ()
             setMediaItem(MediaItem.fromUri(Uri.fromFile(clip.file)))
             setSeekParameters(SeekParameters.EXACT)
             addListener(object : Player.Listener {
-                override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+                override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) { playing = playWhenReady }
                 override fun onVideoSizeChanged(size: VideoSize) { if (size.height > 0) aspect = size.width.toFloat() / size.height }
             })
             prepare()
@@ -97,11 +105,34 @@ fun ClipScreen(clip: Clip, sessions: List<Session>, library: Library, onBack: ()
     DisposableEffect(player) { onDispose { player.release() } }
     LifecycleResumeEffect(player) { onPauseOrDispose { player.pause() } }
     LaunchedEffect(player) {
-        while (true) { // repeat the chosen part
-            val end = if (player.duration != C.TIME_UNSET) minOf(to.toLong(), player.duration - 40) else to.toLong()
-            if (player.playWhenReady && player.currentPosition >= end) player.seekTo(from.toLong())
-            delay(30)
+        var asked = -1f
+        while (true) {
+            val wanted = target
+            if (wanted == null) {
+                asked = -1f
+                val end = if (player.duration != C.TIME_UNSET) minOf(to.toLong(), player.duration - 40) else to.toLong()
+                if (player.playWhenReady && player.currentPosition >= end) player.seekTo(from.toLong()) // repeat the chosen part
+                position = player.currentPosition.toFloat()
+            } else if (wanted != asked && player.playbackState != Player.STATE_BUFFERING) {
+                // One picture at a time: asking for more than the phone can show would freeze the picture
+                asked = wanted
+                player.seekTo(wanted.toLong())
+            }
+            delay(16)
         }
+    }
+    LaunchedEffect(player, clip.muted) { player.volume = if (clip.muted) 0f else 1f }
+    LaunchedEffect(player, speed) { player.setPlaybackSpeed(speed) }
+
+    /** The finger moves the time, or one end of the trim. */
+    fun drag(ms: Float) {
+        if (target == null) { resume = player.playWhenReady; player.pause() }
+        target = ms; position = ms
+    }
+    fun drop(ms: Float) {
+        player.seekTo(ms.toLong())
+        target = null; position = ms
+        if (resume) player.play()
     }
     fun keep() = library.setCut(clip.id, from.toLong(), to.toLong(), center)
 
@@ -128,7 +159,7 @@ fun ClipScreen(clip: Clip, sessions: List<Session>, library: Library, onBack: ()
                 val part = if (cropped) aspect / (4f / 5f) else 1f
                 Canvas(
                     Modifier.fillMaxSize()
-                        .clickable(onClickLabel = if (playing) "Pause" else "Play") { if (player.isPlaying) player.pause() else player.play() }
+                        .clickable(onClickLabel = if (playing) "Pause" else "Play") { if (playing) player.pause() else player.play() }
                         .pointerInput(clip.id, cropped) {
                             if (cropped) detectVerticalDragGestures(onDragEnd = ::keep) { _, dy ->
                                 center = (center + dy / size.height).coerceIn(part / 2, 1 - part / 2)
@@ -150,24 +181,22 @@ fun ClipScreen(clip: Clip, sessions: List<Session>, library: Library, onBack: ()
             }
         }
         Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
-            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                Text("Trim", style = MaterialTheme.typography.titleMedium)
-                Text(seconds((to - from).toLong()), color = Dust, style = MaterialTheme.typography.titleMedium)
-            }
-            RangeSlider(
-                from..to,
-                {
-                    val movedStart = it.start != from
-                    if (it.endInclusive - it.start >= 500) {
-                        from = it.start; to = it.endInclusive
-                        player.pause()
-                        player.seekTo((if (movedStart) from else to).toLong())
-                    }
-                },
-                valueRange = 0f..clip.durationMs.toFloat().coerceAtLeast(1f),
-                onValueChangeFinished = { keep(); player.seekTo(from.toLong()); player.play() },
-                colors = SliderDefaults.colors(thumbColor = Chalk, activeTrackColor = Chalk, inactiveTrackColor = Seam),
+            PlayerButtons(
+                playing, { if (playing) player.pause() else player.play() }, { position }, clip.durationMs,
+                speed, { speed = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.size] }, clip.muted, { library.setMuted(clip.id, !clip.muted) },
             )
+            Timeline(
+                clip.durationMs.toFloat(), from, to, { position }, pictures,
+                onSeek = ::drag, onSeekEnd = { drop(position) },
+                onTrim = { start, end, isStart -> from = start; to = end; drag(if (isStart) start else end) },
+                onTrimEnd = { start ->
+                    keep()
+                    // Shows the new start, or the last moments before the new end
+                    drop(if (start) from else if (resume) maxOf(from, to - 1500) else to)
+                },
+                modifier = Modifier.padding(vertical = 6.dp),
+            )
+            Text("Clip ${precise((to - from).toLong())}" + if (clip.muted) ". Saved without sound." else "", color = Dust)
             if (clip.unsure) Text("You left the picture here, so check the end.", color = Dust)
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(10.dp)) {
@@ -178,7 +207,7 @@ fun ClipScreen(clip: Clip, sessions: List<Session>, library: Library, onBack: ()
     if (saving) SaveSheet(listOf(clip)) { saving = false }
     if (deleting) AlertDialog(
         { deleting = false }, title = { Text("Delete this clip?") },
-        text = { Text("A copy already saved to your gallery stays there.") },
+        text = { Text("A copy in your gallery stays there.") },
         confirmButton = { TextButton({ deleting = false; onBack(); library.deleteClips(listOf(clip)) }) { Text("Delete") } },
         dismissButton = { TextButton({ deleting = false }) { Text("Keep", color = Chalk) } },
     )

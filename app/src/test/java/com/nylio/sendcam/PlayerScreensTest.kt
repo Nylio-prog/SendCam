@@ -1,0 +1,184 @@
+package com.nylio.sendcam
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.view.TextureView
+import android.view.View
+import android.view.ViewGroup
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.dp
+import androidx.core.view.children
+import com.nylio.sendcam.data.Library
+import com.nylio.sendcam.ui.ClipScreen
+import com.nylio.sendcam.ui.SendCamTheme
+import com.nylio.sendcam.ui.SettingsScreen
+import com.nylio.sendcam.ui.Timeline
+import com.nylio.sendcam.ui.precise
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** The timeline of the player and the album settings. Pictures of them go to app/build/screens. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h891dp-xxhdpi")
+class PlayerScreensTest {
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+    private val app = RuntimeEnvironment.getApplication()
+
+    private fun show(content: @Composable () -> Unit) = rule.setContent { SendCamTheme { Surface { content() } } }
+
+    private fun picture(name: String) {
+        val file = File("build/screens/$name.png").apply { parentFile!!.mkdirs() }
+        val view = rule.activity.window.decorView
+        val shot = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        rule.runOnUiThread {
+            hideVideo(view) // can't be drawn without a graphics card
+            view.draw(Canvas(shot))
+        }
+        file.outputStream().use { shot.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun hideVideo(view: View) {
+        if (view is TextureView) view.visibility = View.INVISIBLE
+        if (view is ViewGroup) view.children.forEach(::hideVideo)
+    }
+
+    /** 20 s, of which 5 to 15 s are chosen. */
+    private inner class Strip {
+        var from by mutableFloatStateOf(5000f)
+        var to by mutableFloatStateOf(15000f)
+        var at by mutableFloatStateOf(8000f)
+        var shown = -1f // the picture the player shows while trimming
+        val ends = mutableListOf<String>()
+        init {
+            // Pictures of a real climb, if there are any on this PC (not in git)
+            val pictures = File("../data/out/frames").listFiles().orEmpty().sorted().map { BitmapFactory.decodeFile(it.path) }
+            show {
+                Column(Modifier.padding(20.dp)) {
+                    Timeline(20_000f, from, to, { at }, pictures, { at = it }, { ends += "time" }, { a, b, start -> from = a; to = b; shown = if (start) a else b }, { ends += if (it) "start" else "end" })
+                }
+            }
+        }
+        fun drag(fromMs: Float, toMs: Float, nudge: Float = 0f) = rule.onNodeWithContentDescription("Timeline").performTouchInput {
+            val handle = 16.dp.toPx()
+            fun x(ms: Float) = handle + ms / 20_000 * (width - 2 * handle)
+            swipe(Offset(x(fromMs) + nudge * handle, centerY), Offset(x(toMs) + nudge * handle, centerY), 200)
+        }
+    }
+
+    @Test fun dragMovesTimeOrOneEnd() {
+        val strip = Strip()
+        picture("timeline")
+        strip.drag(10_000f, 12_500f)
+        assertEquals(12_500f, strip.at, 60f)
+        strip.drag(5000f, 7000f, nudge = -.5f) // holds the start handle, which sits left of the start
+        assertEquals(7000f, strip.from, 60f)
+        strip.drag(15_000f, 13_000f, nudge = .5f)
+        assertEquals(13_000f, strip.to, 60f)
+        assertEquals(listOf("time", "start", "end"), strip.ends)
+        assertEquals("trimming leaves the time to the player", 12_500f, strip.at, 60f)
+        strip.drag(18_000f, 2000f) // time outside the chosen part, across both handles
+        assertEquals(2000f, strip.at, 60f)
+        assertEquals(7000f, strip.from, 60f)
+    }
+
+    @Test fun endsCannotCross() {
+        val strip = Strip()
+        strip.drag(5000f, 19_000f, nudge = -.5f)
+        assertEquals(14_500f, strip.from, 1f)
+        strip.drag(15_000f, 0f, nudge = .8f)
+        assertEquals(15_000f, strip.to, 1f)
+        strip.drag(14_500f, -5000f, nudge = -.8f)
+        assertEquals(0f, strip.from, 1f)
+        strip.drag(0f, -5000f, nudge = -.5f) // already at the limit
+        assertEquals("shows the start, not the other end", 0f, strip.shown, 1f)
+        strip.drag(15_000f, 30_000f, nudge = .5f)
+        assertEquals(20_000f, strip.to, 1f)
+    }
+
+    @Test fun tapMovesTimeAndScreenReadersCanTrim() {
+        val strip = Strip()
+        val line = rule.onNodeWithContentDescription("Timeline")
+        strip.drag(9000f, 9000f)
+        assertEquals(9000f, strip.at, 60f)
+        val actions = line.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        rule.runOnUiThread { actions.single { it.label == "Start the clip here" }.action() }
+        assertEquals(strip.at, strip.from, 1f)
+        line.performSemanticsAction(SemanticsActions.SetProgress) { it(3000f) }
+        assertEquals(3000f, strip.at, 1f)
+        assertEquals("1:05.2", precise(65_240))
+    }
+
+    @Test fun playerScreen() {
+        val library = Library(app)
+        val file = File(library.folder, "a.mp4").apply { writeText("video") }
+        val id = library.addClip(library.newSession(), file, System.currentTimeMillis(), 24_000, 5000, 17_000, true)
+        rule.mainClock.autoAdvance = false // the player never rests
+        show { library.sessions.value!!.let { all -> ClipScreen(all.flatMap { it.clips }.single { it.id == id }, all, library) { } } }
+        rule.mainClock.advanceTimeBy(500)
+        rule.onNodeWithContentDescription("Pause").assertExists()
+        rule.onNodeWithText("Clip 0:12.0").assertExists()
+        picture("player")
+        rule.onNodeWithText("1×").performClick()
+        rule.mainClock.advanceTimeBy(100)
+        rule.onNodeWithText("0.5×").assertExists()
+        rule.onNodeWithContentDescription("Pause").performClick()
+        rule.mainClock.advanceTimeBy(100)
+        rule.onNodeWithContentDescription("Play").assertExists()
+        rule.onNodeWithContentDescription("Turn sound off").performClick()
+        val end = System.currentTimeMillis() + 5000
+        while (!library.sessions.value!!.single().clips.single().muted && System.currentTimeMillis() < end) Thread.sleep(5)
+        assertTrue(library.sessions.value!!.single().clips.single().muted)
+    }
+
+    @Test fun albumsCanBeChosen() {
+        val library = Library(app)
+        show { SettingsScreen(library) {} }
+        assertEquals(2, rule.onAllNodesWithText("Not copied").fetchSemanticsNodes().size)
+        rule.onNodeWithText("Sends").performClick()
+        rule.onNodeWithText("Don't copy").assertIsSelected()
+        rule.onNodeWithText("Another album").assertExists()
+        rule.onNode(hasText("SendCam") and isSelectable()).performClick()
+        assertEquals("Movies/SendCam", library.albums.value.sends)
+        assertEquals(null, library.albums.value.attempts)
+        rule.waitForIdle()
+        picture("albums")
+        rule.onNodeWithText("Saved for Instagram").performClick()
+        assertEquals(0, rule.onAllNodesWithText("Don't copy").fetchSemanticsNodes().size)
+        rule.onNodeWithText("Cancel").performClick()
+        rule.onNodeWithText("Sends").performClick()
+        rule.onNodeWithText("Don't copy").performClick()
+        assertEquals(null, library.albums.value.sends)
+    }
+}
