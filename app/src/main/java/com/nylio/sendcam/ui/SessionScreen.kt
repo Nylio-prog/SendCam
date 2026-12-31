@@ -171,7 +171,7 @@ fun SessionScreen(
                             if (clip.unsure) Label(stringResource(R.string.check_trim), Modifier)
                         }
                         if (clip.savedUri != null) Icon(
-                            painterResource(R.drawable.ic_download), stringResource(R.string.saved_to_gallery),
+                            painterResource(R.drawable.ic_instagram), stringResource(R.string.saved_to_gallery),
                             Modifier.align(Alignment.BottomStart).padding(6.dp).background(Color.Black.copy(.6f), RoundedCornerShape(5.dp)).padding(2.dp),
                         )
                     }

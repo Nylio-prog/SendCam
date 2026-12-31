@@ -77,7 +77,7 @@
     <string name="select">선택</string>
     <string name="clip_description">%1$s, %2$d초</string>
     <string name="check_trim">구간 확인</string>
-    <string name="saved_to_gallery">갤러리에 저장됨</string>
+    <string name="saved_to_gallery">인스타그램용 저장</string>
     <string name="save_for_instagram">인스타그램용으로 저장</string>
     <string name="save_n">%d개 저장</string>
     <string name="film">촬영</string>
