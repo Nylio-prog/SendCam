@@ -1,4 +1,4 @@
-"""Detector against recordings annotated by eye. Usage: python evaluate.py [rtm|fill|full|lite|phone|mine]
+"""Detector against recordings annotated by eye. Usage: python evaluate.py [rtm|phone|mine]
 "phone" uses the poses found by the phone itself: run ReplayTest, then tools/pull_poses.sh.
 "mine": climbs filmed with the app (tools/pull_moves.sh), compared with what it decided then and the user's send or attempt.
 
@@ -90,4 +90,4 @@ def main(model):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "full")
+    main(sys.argv[1] if len(sys.argv) > 1 else "rtm")

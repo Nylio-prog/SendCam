@@ -5,7 +5,7 @@ import kotlin.math.hypot
 /** A point in fractions of the frame: x to the right, y down. */
 data class Pt(val x: Float, val y: Float)
 
-/** The 33 MediaPipe landmarks of one person. */
+/** The 33 points of one person, numbered like in MediaPipe. */
 class Person(val points: List<Pt>)
 
 enum class Result { SEND, ATTEMPT, LOST }
@@ -17,9 +17,6 @@ class Climb(val start: Double, val groundY: Double) {
     var topY = 1.0 // that point
     var letGo = Double.NaN // when the climber left the top of a send, NaN if that was not seen
 }
-
-/** A square part of a picture, in pixels. */
-data class Part(val x: Int, val y: Int, val side: Int)
 
 /** CANCEL: what started was not a climb. */
 enum class Event { START, END, CANCEL }
@@ -55,9 +52,6 @@ data class DetectorConfig(
     val away: Double = 1.0,
     val near: Double = 0.08,
     val edge: Double = 0.02,
-    val around: Double = 6.0,
-    val least: Double = 0.4,
-    val follow: Double = 1.0,
 )
 
 /**
@@ -107,9 +101,7 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
 
     private var x = 0.0
     private var hip = 0.0
-    private var torso = 0.0
     private var seen = -99.0
-    private var whole = -99.0 // last time someone was found in the whole picture
     private var ground: Ground? = null
     private var still = emptyList<Still>() // while on straight legs
     private var low = Double.NaN // last time seen on the ground
@@ -128,18 +120,6 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
         still = emptyList()
         low = Double.NaN
         off = Timer(cfg.unseen)
-    }
-
-    /**
-     * Nobody was found in the whole picture: the part in which to look again, or null.
-     * Only for a moment: in a part of the picture without a climber, the model sees people in the holds.
-     */
-    fun focus(t: Double, found: Boolean, width: Int, height: Int): Part? {
-        if (found) whole = t
-        if (found || seen < 0 || t - whole > cfg.follow) return null
-        val side = minOf(maxOf(cfg.around * torso, cfg.least) * height, width.toDouble(), height.toDouble()).toInt()
-        fun place(middle: Double, length: Int) = (middle * length - side / 2.0).coerceIn(0.0, (length - side).toDouble()).toInt()
-        return Part(place(x, width), place(hip, height), side)
     }
 
     private fun body(p: Person): Body {
@@ -188,7 +168,6 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
         }
         x = b.x
         hip = b.hip
-        torso = b.torso
         seen = t
         if (ground != null && t - ground!!.t > cfg.memory) ground = null
         ground?.let { g ->
@@ -221,7 +200,6 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
             ?: return if (t - seen > cfg.lost) finish(seen, Result.LOST) else null
         x = b.x
         hip = b.hip
-        torso = b.torso
         seen = t
         past += t to b
         if (b.leg < cfg.tuck || b.hip < g.hip - cfg.up * g.torso) climbed++

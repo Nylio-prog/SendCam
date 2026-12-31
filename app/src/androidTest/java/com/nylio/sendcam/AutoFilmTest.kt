@@ -42,7 +42,8 @@ class AutoFilmTest {
 
     private inner class Actor : PeopleFinder {
         private var first = -1L
-        override fun find(picture: Bitmap, timeMs: Long): List<Person> {
+        override fun find(picture: Bitmap): List<Person> {
+            val timeMs = System.nanoTime() / 1_000_000
             if (first < 0) first = timeMs
             var left = (timeMs - first) / 1000.0
             for ((seconds, p) in script) { if (left < seconds) return listOf(p); left -= seconds }

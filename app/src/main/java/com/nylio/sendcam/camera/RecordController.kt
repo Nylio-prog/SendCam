@@ -11,14 +11,13 @@ import com.nylio.sendcam.data.Look
 import com.nylio.sendcam.data.cropCenterFor
 import com.nylio.sendcam.data.decision
 import com.nylio.sendcam.data.makeThumb
-import com.nylio.sendcam.detect.BestFinder
+import com.nylio.sendcam.detect.BodyFinder
 import com.nylio.sendcam.detect.Climb
 import com.nylio.sendcam.detect.ClimbDetector
 import com.nylio.sendcam.detect.Event
 import com.nylio.sendcam.detect.PeopleFinder
 import com.nylio.sendcam.detect.Person
 import com.nylio.sendcam.detect.Result
-import com.nylio.sendcam.detect.look
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -48,7 +47,7 @@ data class RecordState(
 class RecordController(
     private val context: Context,
     private val sessionId: Long,
-    private val createFinder: () -> PeopleFinder = { BestFinder(context) },
+    private val createFinder: () -> PeopleFinder = { BodyFinder(context) },
 ) {
     private val library = Library.get(context)
     private val recorder = Recorder(context, ::onPicture, library.rewindMinutes.value, library.quality.value) { message -> _state.update { it.copy(error = message) } }
@@ -158,8 +157,8 @@ class RecordController(
         val d = detector ?: return
         val t = timeUs / 1e6
         val people = try {
-            (finder ?: createFinder().also { finder = it }).look(picture, t, d)
-        } catch (e: Exception) {
+            (finder ?: createFinder().also { finder = it }).find(picture)
+        } catch (e: Throwable) { // also a phone on which the models do not run
             Log.e("RecordController", "pose", e)
             _state.update { it.copy(error = R.string.error_detection) }
             detector = null

@@ -1,8 +1,8 @@
-"""Follow people with RTMPose, which places hidden hands and feet far better than MediaPipe.
+"""Follow people with RTMPose, which also places hands and feet that are partly hidden.
 
-RTMPose needs to know where somebody is. A person finder says so now and then. In between, the
+RTMPose needs to know where somebody is. YOLOX says so now and then. In between, the
 pose is looked for where the body was heading in the picture before.
-RtmFinder.kt is the same code in Kotlin. Positions are pixels of the picture.
+Tracker.kt and BodyFinder.kt are the same code in Kotlin. Positions are pixels of the picture.
 """
 import cv2
 import numpy as np
@@ -10,9 +10,25 @@ import onnxruntime as ort
 
 W, H = 192, 256
 MEAN, STD = np.array([123.675, 116.28, 103.53], np.float32), np.array([58.395, 57.12, 57.375], np.float32)
-# the 26 points of RTMPose at their place among the 33 of MediaPipe
+# the 26 points of RTMPose at their place among the 33 the detector knows, numbered like in MediaPipe
 POINTS = {0: 0, 7: 3, 8: 4, 11: 5, 12: 6, 13: 7, 14: 8, 15: 9, 16: 10, 23: 11, 24: 12, 25: 13, 26: 14, 27: 15, 28: 16, 29: 24, 30: 25, 31: 20, 32: 21}
 BODY = [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 20, 21, 24, 25]
+
+
+def pictures(video, fps=10.0, height=640):
+    """(time, RGB picture) of a video, upright and as small as the app sees them."""
+    cap = cv2.VideoCapture(video)
+    next_t = 0.0
+    while cap.grab():
+        t = cap.get(cv2.CAP_PROP_POS_MSEC) / 1000  # phone videos have a variable frame rate
+        if t + 1e-6 < next_t:
+            continue
+        next_t += 1.0 / fps
+        frame = cap.retrieve()[1]
+        h, w = frame.shape[:2]
+        frame = cv2.resize(frame, (round(w * height / h), height), interpolation=cv2.INTER_AREA)
+        yield t, cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+    cap.release()
 
 
 def session(path, threads=2):
@@ -39,20 +55,7 @@ class Pose:
 
 
 class People:
-    """MediaPipe finds where people are: a box around each."""
-    def __init__(self, path):
-        import mediapipe as mp
-        from sendcam.pose import _landmarker, vision
-        self.mp, self.net = mp, _landmarker(path, vision.RunningMode.IMAGE, 3)
-
-    def __call__(self, picture):
-        h, w = picture.shape[:2]
-        found = self.net.detect(self.mp.Image(self.mp.ImageFormat.SRGB, np.ascontiguousarray(picture))).pose_landmarks
-        return [np.array([min(p.x for p in m) * w, min(p.y for p in m) * h, max(p.x for p in m) * w, max(p.y for p in m) * h]) for m in found]
-
-
-class Yolox:
-    """Another person finder, that was tried and gave the same results."""
+    """Finds people in the whole picture."""
     def __init__(self, path, size=416, least=0.3):
         self.net, self.size, self.least, self.runs = session(path), size, least, 0
 
@@ -128,8 +131,8 @@ class Tracker:
         return [s.points for s in now if not s.lost]
 
 
-def as_mediapipe(points, width, height):
-    """The 33 points of MediaPipe in fractions of the picture. The ones RTMPose does not have are at the left hip."""
+def for_detector(points, width, height):
+    """The 33 points the detector knows, in fractions of the picture. The ones RTMPose does not have are at the left hip."""
     out = np.tile(points[11, :3] / [width, height, 1], (33, 1))
     for to, at in POINTS.items():
         out[to] = points[at] / [width, height, 1]
@@ -138,15 +141,14 @@ def as_mediapipe(points, width, height):
 
 if __name__ == "__main__":
     import argparse
-    from sendcam.pose import pictures
-    ap = argparse.ArgumentParser(description="Extract poses from a video to .npz, like sendcam.pose")
-    ap.add_argument("video"), ap.add_argument("rtmpose"), ap.add_argument("mediapipe"), ap.add_argument("out")
+    ap = argparse.ArgumentParser(description="Extract poses from a video to .npz")
+    ap.add_argument("video"), ap.add_argument("rtmpose"), ap.add_argument("yolox"), ap.add_argument("out")
     a = ap.parse_args()
-    tracker, times, poses = Tracker(Pose(a.rtmpose), People(a.mediapipe)), [], []
+    tracker, times, poses = Tracker(Pose(a.rtmpose), People(a.yolox)), [], []
     for t, picture in pictures(a.video):
         row = np.full((3, 33, 3), np.nan, np.float32)
         for i, p in enumerate(tracker.find(picture)):
-            row[i] = as_mediapipe(p, picture.shape[1], picture.shape[0])
+            row[i] = for_detector(p, picture.shape[1], picture.shape[0])
         times.append(t), poses.append(row)
     np.savez_compressed(a.out, t=times, poses=poses)
     print(f"{a.out}: frames={len(times)} found={np.mean(np.isfinite(np.array(poses)[:, 0, 0, 0])):.0%}")

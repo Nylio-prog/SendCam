@@ -6,6 +6,7 @@ import com.nylio.sendcam.detect.Picture
 import com.nylio.sendcam.detect.PoseImage
 import com.nylio.sendcam.detect.RtmPose
 import com.nylio.sendcam.detect.Tracker
+import com.nylio.sendcam.detect.Yolox
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -88,22 +89,20 @@ class TrackerTest {
 
     /** Same bodies as the Python prototype in real pictures, with the real model. Local files, see prototype/export_tracker.py. */
     @Test fun sameAsPrototype() {
-        val model = File("src/main/assets/rtmpose_m_feet.onnx")
+        fun model(name: String) = File("src/main/assets/$name.onnx")
+        fun open(name: String) = RandomAccessFile(model(name), "r").use { it.channel.map(FileChannel.MapMode.READ_ONLY, 0, it.length()) }
         val files = File("../data/parity/tracker").listFiles { f -> f.extension == "txt" }.orEmpty()
-        assumeTrue("no pictures", files.isNotEmpty() && model.exists())
-        RtmPose(RandomAccessFile(model, "r").use { it.channel.map(FileChannel.MapMode.READ_ONLY, 0, it.length()) }).use { pose ->
+        assumeTrue("no pictures", files.isNotEmpty() && model("rtmpose_m_feet").exists())
+        RtmPose(open("rtmpose_m_feet")).use { pose -> Yolox(open("yolox_nano")).use { yolox ->
             for (f in files) File(f.path.replace(".txt", ".rgb")).inputStream().buffered().use { rgb ->
                 fun rows(s: String) = s.split(";").filter { it.isNotBlank() }.map { r -> r.split(" ").map { it.toFloat() } }
-                var people: List<Box>? = null
-                val tracker = Tracker(pose::find) { people!!.also { people = null } }
+                val tracker = Tracker(pose::find, yolox::find)
                 val off = mutableListOf<Float>()
                 f.readLines().forEachIndexed { n, line ->
-                    val (size, asked, want) = line.split("|")
+                    val (size, want) = line.split("|")
                     val (w, h) = size.split(" ").map { it.toInt() }
                     val bytes = rgb.readNBytes(w * h * 3)
-                    people = if (asked == "none") null else rows(asked).map { Box(it[0], it[1], it[2], it[3]) }
                     val got = tracker.find(Picture(w, h, IntArray(w * h) { i -> (bytes[3 * i].toInt() and 255 shl 16) or (bytes[3 * i + 1].toInt() and 255 shl 8) or (bytes[3 * i + 2].toInt() and 255) }))
-                    assertEquals("${f.name} $n: looked for people", null, people)
                     val bodies = rows(want)
                     assertEquals("${f.name} $n", bodies.size, got.size)
                     for ((a, b) in bodies.zip(got)) for (i in Body.TRUNK_AND_LIMBS) if (a[3 * i + 2] > .5f) off += maxOf(abs(a[3 * i] - b.x[i]), abs(a[3 * i + 1] - b.y[i]))
@@ -112,6 +111,6 @@ class TrackerTest {
                 println("${f.name}: ${off.size} points, median ${off[off.size / 2]} pixels off, 99% ${off[off.size * 99 / 100]}")
                 assertTrue(off.size > 200 && off[off.size / 2] < 1 && off[off.size * 95 / 100] < 4)
             }
-        }
+        } }
     }
 }

@@ -23,7 +23,7 @@ Everything runs on the phone. Nothing is uploaded, clips are kept in the app's o
 ## How it works
 
 1. The camera is encoded all the time, but only the last 11 seconds are kept in memory ([`Recorder.kt`](app/src/main/java/com/nylio/sendcam/camera/Recorder.kt)). The last 2 minutes go round in a temporary file of 128 MB per minute (384 MB in 4K) ([`Rewind.kt`](app/src/main/java/com/nylio/sendcam/camera/Rewind.kt)), which is deleted 10 minutes after the camera stops, or at the next start of the app.
-2. [RTMPose](https://github.com/open-mmlab/mmpose/tree/main/projects/rtmpose) (size m, 26 points) finds shoulders, hands, hips and feet 10 times per second, also when they are partly hidden. It needs to know where you are: MediaPipe Pose finds that once per second, and in between the app follows your movement ([`Tracker.kt`](app/src/main/java/com/nylio/sendcam/detect/Tracker.kt)). On a phone where RTMPose is too slow or does not run, MediaPipe does it all ([`RtmFinder.kt`](app/src/main/java/com/nylio/sendcam/detect/RtmFinder.kt)).
+2. [RTMPose](https://github.com/open-mmlab/mmpose/tree/main/projects/rtmpose) (size m, 26 points) finds shoulders, hands, hips and feet 10 times per second, also when they are partly hidden. It needs to know where you are: a small person finder ([YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) nano) says that once per second, and in between the app follows your movement ([`Tracker.kt`](app/src/main/java/com/nylio/sendcam/detect/Tracker.kt)).
 3. **Ground:** before each climb you stand still on straight legs in front of the wall. That shows where the ground is ([`ClimbDetector.kt`](app/src/main/java/com/nylio/sendcam/detect/ClimbDetector.kt)).
 4. **Start:** the feet leave that level. **End:** they are back on it. Then the app looks back at the whole climb for the first moment on the mat, because somebody who rolls over has the feet in the air again. If the hips never rose, or the hands never went up, it was only walking and the clip is dropped.
 5. **Send:** both hands in the top quarter of the picture for 0.7 s. This works because the whole route is framed. If the picture shows a lot of wall above the last hold, sends are saved as attempts. The moment you let go is the last one with a hand still at the top.
@@ -33,7 +33,7 @@ It assumes that you are the only one climbing in the picture.
 
 ## Build
 
-Needs JDK 17 and the Android SDK 35 (`sdk.dir` in `local.properties`). The two pose models (65 MB) are downloaded by the first build.
+Needs JDK 17 and the Android SDK 35 (`sdk.dir` in `local.properties`). The two models (60 MB) are downloaded by the first build.
 
 ```sh
 ./gradlew :app:assembleRelease        # signed with the local debug key
@@ -48,28 +48,21 @@ One climber, compared with times annotated by eye on pictures 0.2 s apart: 10 ra
 
 | Poses found by | Climbs found | Extra clips | Wrong send or attempt |
 |---|---|---|---|
-| RTMPose on the PC, all recordings | 23 of 23 | 1 | 0 |
-| MediaPipe on the Galaxy S23, raw recordings | 19 of 19 | 2 | 0 |
+| PC, all recordings | 23 of 23 | 1 | 0 |
 
 One of the extra clips is a real try that was not annotated.
 
-How far the start and the landing are from the annotated times:
+One start is more than 0.5 s off (0.7 s late), and no landing. While climbing, the climber is found in 99% of the pictures.
 
-| Poses found by | Starts more than 0.5 s off | Landings more than 0.5 s off |
-|---|---|---|
-| RTMPose on the PC | 1 of 23 (0.7 s late) | 1 of 19 (1.2 s late) |
-| MediaPipe on the PC | 1 of 23 (3 s late) | 0 of 19 |
-| MediaPipe on the Galaxy S23 | 0 of 19 | 0 of 19 |
+Until version 0.12 the app used MediaPipe Pose, which found the climber in 94% of the pictures and had more trouble with hidden arms and legs: in a blind comparison of 24 pictures, RTMPose was better in 9, MediaPipe in 1.
 
-RTMPose replaced MediaPipe because it sees the body better, not because of these numbers. While climbing, it finds the climber in 99% of the pictures (MediaPipe 94%). Compared with the largest RTMPose model, the hands are in the right place in 88% of them (58%) and the ankles in 93% (58%). In a blind comparison of 24 pictures, RTMPose was better in 9, MediaPipe in 1.
+`stress.py` makes the recordings worse. With 40% of the pictures lost, nearly all climbs are still found. With the wall 20% smaller in the picture, 22 of 23 are found and one send becomes an attempt, because the top hold is then too far below the top of the picture: frame the route tightly.
 
-`stress.py` makes the recordings worse. With RTMPose and 40% of the pictures lost, nearly all climbs are still found. With the wall 20% smaller in the picture, 22 of 23 are found and 2 sends become attempts, because the top hold is then too far below the top of the picture: frame the route tightly.
-
-With MediaPipe, finding the pose takes 27 to 46 ms per picture on the S23 (medians per recording), with 100 ms available. RTMPose has not been measured on it yet.
+The speed of the models on the phone has not been measured yet. There are 100 ms per picture, and the detector still works with 5 pictures per second.
 
 Known limits:
 
-- RTMPose has only run on the PC so far.
+- The models have only run on the PC so far.
 - Other climbers passing in front of you have not been tested.
 - Only one recording shows a climber letting go of the top, so that moment is hardly tested.
 - Standing on a low foothold with straight legs before climbing can look like standing on the ground: 1 of 23 clips starts late. The missing seconds are in the file, and the trim handles bring them back.
@@ -83,9 +76,8 @@ Needs [uv](https://docs.astral.sh/uv/). From `prototype/`:
 ```sh
 uv sync
 mkdir -p ../models ../data/videos ../data/poses
-curl -L -o ../models/pose_landmarker_full.task https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/latest/pose_landmarker_full.task
-cp ../app/src/main/assets/rtmpose_m_feet.onnx ../models/    # downloaded by the first build of the app
-uv run python -m sendcam.rtm ../data/videos/01_name.mp4 ../models/rtmpose_m_feet.onnx ../models/pose_landmarker_full.task ../data/poses/01_name_rtm.npz
+cp ../app/src/main/assets/*.onnx ../models/    # downloaded by the first build of the app
+uv run python -m sendcam.rtm ../data/videos/01_name.mp4 ../models/rtmpose_m_feet.onnx ../models/yolox_nano.onnx ../data/poses/01_name_rtm.npz
 uv run python evaluate.py rtm    # compare with the annotated times
 uv run python stress.py rtm      # the same in worse conditions
 uv run python -m pytest
@@ -99,6 +91,6 @@ Videos, poses and models are git-ignored. `clips.json` and `data/raw.json` (loca
 2. Find the climbs in imported videos, instead of importing them as one clip. Now possible, as no holds need to be marked.
 3. Follow the climber with the crop.
 
-RTMPose is under the Apache license 2.0 (see `licenses/`).
+RTMPose and YOLOX are under the Apache license 2.0 (see `licenses/`).
 
 The font is [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) (OFL, see `licenses/`).

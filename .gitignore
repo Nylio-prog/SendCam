@@ -13,6 +13,5 @@ local.properties
 *.aab
 *.jks
 *.keystore
-app/src/main/assets/*.task
 app/src/main/assets/*.onnx
 .kotlin/

@@ -3,7 +3,6 @@ package com.nylio.sendcam
 import com.nylio.sendcam.detect.Climb
 import com.nylio.sendcam.detect.ClimbDetector
 import com.nylio.sendcam.detect.Event
-import com.nylio.sendcam.detect.Part
 import com.nylio.sendcam.detect.Person
 import com.nylio.sendcam.detect.Pt
 import com.nylio.sendcam.detect.Result
@@ -58,19 +57,6 @@ class ClimbDetectorTest {
         val onTheBack = person(.5f, .76f, -.12f, .7f)
         assertEquals(8.0, play(*up, 0.4 to fallen, 2.0 to onTheBack, 3.0 to standing).single().end, .01)
         assertEquals(8.0, play(*up, 0.4 to fallen, 12.0 to null).single().end, .01) // out of the picture
-    }
-
-    @Test fun looksCloselyOnlyWhereTheClimberJustWas() {
-        val d = ClimbDetector()
-        assertEquals(null, d.focus(0.0, false, 360, 640)) // nobody was seen yet
-        d.focus(0.1, true, 360, 640)
-        d.step(0.1, listOf(person(.9f, .5f, .1f, .4f)))
-        assertEquals(null, d.focus(0.2, true, 360, 640))
-        assertEquals(Part(0, 140, 360), d.focus(0.5, false, 360, 640)) // as wide as the picture
-        d.focus(2.0, true, 360, 640)
-        d.step(2.0, listOf(person(.9f, .9f, .1f, .8f, .05f)))
-        assertEquals(Part(104, 384, 256), d.focus(2.1, false, 360, 640)) // stays inside the picture
-        assertEquals(null, d.focus(3.1, false, 360, 640)) // too long ago
     }
 
     @Test fun severalTries() {

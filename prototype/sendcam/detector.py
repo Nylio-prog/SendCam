@@ -52,10 +52,6 @@ class Config:
     away: float = 1.0  # out of sight this long while waiting: could be anyone, start over
     near: float = 0.08  # unless they are back this close to where they were, at the same size
     edge: float = 0.02  # people cut by the side of the picture are ignored
-    # looking closely: the model finds a small climber far more often in a part of the picture
-    around: float = 6.0  # torsos, the size of that part
-    least: float = 0.4  # but not less than this share of the height
-    follow: float = 1.0  # for this long after the climber was last found in the whole picture
 
 
 @dataclass
@@ -111,8 +107,7 @@ class Detector:
     cfg: Config = field(default_factory=Config)
 
     def __post_init__(self):
-        self.hip, self.torso, self.seen = None, 0.0, -99.0
-        self.whole = -99.0  # last time someone was found in the whole picture
+        self.hip, self.seen = None, -99.0
         self._wait(None)
 
     def _wait(self, ground):
@@ -122,21 +117,6 @@ class Detector:
         self.still = []  # (time, feet y, torso, hips y) while on straight legs
         self.low = None  # last time seen on the ground
         self.off = _Timer(c.gap, c.unseen)
-
-    def focus(self, t, found, width, height):
-        """Nobody was found in the whole picture: the square (x, y, side, side in pixels) in which to look again, or None.
-
-        Only for a moment: in a part of the picture without a climber, the model sees people in the holds.
-        """
-        if found:
-            self.whole = t
-            return None
-        if self.hip is None or t - self.whole > self.cfg.follow:
-            return None
-        side = int(min(max(self.cfg.around * self.torso, self.cfg.least) * height, width, height))
-        x = int(min(max(self.hip[0] * width - side / 2, 0), width - side))
-        y = int(min(max(self.hip[1] * height - side / 2, 0), height - side))
-        return x, y, side, side
 
     def _body(self, p):
         def mid(pair, k):
@@ -186,7 +166,7 @@ class Detector:
             b = self._nearest(bodies)
         if b is None:
             return None
-        self.hip, self.torso, self.seen = b.hip, b.torso, t
+        self.hip, self.seen = b.hip, t
         if self.ground and t - self.ground[3] > c.memory:
             self.ground = None
         if self.ground:
@@ -219,7 +199,7 @@ class Detector:
             b = max((b for b in bodies if self._grounded(b)), key=lambda b: b.torso, default=None)
         if b is None:
             return self._end(self.seen, "lost") if t - self.seen > c.lost else None
-        self.hip, self.torso, self.seen = b.hip, b.torso, t
+        self.hip, self.seen = b.hip, t
         self.past.append((t, b))
         if b.leg < c.tuck or b.hip[1] < hip - c.up * torso:
             self.climbed += 1

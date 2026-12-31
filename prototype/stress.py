@@ -1,13 +1,13 @@
 """How the detector copes with worse conditions than the recordings: other framing, noise, missed people.
 
-Usage: python stress.py [rtm|fill|full|lite|phone]
+Usage: python stress.py [rtm|phone]
 """
 import sys
 import numpy as np
 from evaluate import OFF, load
 from sendcam.detector import run
 
-DATA = list(load(sys.argv[1] if len(sys.argv) > 1 else "full"))
+DATA = list(load(sys.argv[1] if len(sys.argv) > 1 else "rtm"))
 rng = np.random.default_rng(0)
 
 

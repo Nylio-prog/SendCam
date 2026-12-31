@@ -7,8 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.nylio.sendcam.detect.ClimbDetector
 import com.nylio.sendcam.detect.Event
-import com.nylio.sendcam.detect.BestFinder
-import com.nylio.sendcam.detect.look
+import com.nylio.sendcam.detect.BodyFinder
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -33,7 +32,7 @@ class ReplayTest {
 
     @Test fun climbs() {
         check(videos.isNotEmpty()) { "push the recordings first" }
-        for (video in videos) BestFinder(context).use { finder ->
+        for (video in videos) BodyFinder(context).use { finder ->
             val detector = ClimbDetector()
             val times = mutableListOf<Long>()
             val found = mutableListOf<String>()
@@ -41,7 +40,7 @@ class ReplayTest {
             fun add() = detector.nextClimb().let { found += "%.1f-%.1f %s, let go %.1f".format(it.start, it.end, it.result, it.letGo) }
             frames(video) { i, picture ->
                 val t0 = System.nanoTime()
-                val people = finder.look(picture, i / 10.0, detector)
+                val people = finder.find(picture)
                 times += (System.nanoTime() - t0) / 1_000_000
                 people.ifEmpty { listOf(null) }.forEach { p -> poses.appendLine("${i / 10.0}" + p?.points.orEmpty().joinToString("") { ",%.5f,%.5f".format(java.util.Locale.ROOT, it.x, it.y) }) }
                 if (detector.step(i / 10.0, people) == Event.END) add()
@@ -51,7 +50,7 @@ class ReplayTest {
             // what the phone sees, for prototype/evaluate.py (tools/pull_poses.sh)
             File(context.getExternalFilesDir(null), "${video.nameWithoutExtension}.csv").writeText("$poses")
             times.sort()
-            Log.i("Replay", "${video.name}: $found, ${if (finder.isBetter) "RTMPose" else "MediaPipe"}, pose ${times[times.size / 2]} ms, slowest 5% ${times[times.size * 95 / 100]} ms")
+            Log.i("Replay", "${video.name}: $found, pose ${times[times.size / 2]} ms, slowest 5% ${times[times.size * 95 / 100]} ms")
         }
     }
 }

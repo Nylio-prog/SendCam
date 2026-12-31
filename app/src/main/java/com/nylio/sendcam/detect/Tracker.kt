@@ -5,7 +5,31 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** A picture as rows of ARGB numbers. */
-class Picture(val width: Int, val height: Int, val pixels: IntArray)
+class Picture(val width: Int, val height: Int, val pixels: IntArray) {
+    /** Red (0), green (1) and blue (2) between the pixels. Outside of the picture it is black, or like the nearest pixel. */
+    inline fun at(x: Float, y: Float, near: Boolean, use: (Int, Float) -> Unit) {
+        val left = floor(x).toInt()
+        val top = floor(y).toInt()
+        val fx = x - left
+        val fy = y - top
+        val a = pixel(left, top, near)
+        val b = pixel(left + 1, top, near)
+        val c = pixel(left, top + 1, near)
+        val d = pixel(left + 1, top + 1, near)
+        for (color in 0..2) {
+            val s = 16 - 8 * color
+            val upper = (a shr s and 255) * (1 - fx) + (b shr s and 255) * fx
+            val lower = (c shr s and 255) * (1 - fx) + (d shr s and 255) * fx
+            use(color, upper * (1 - fy) + lower * fy)
+        }
+    }
+
+    fun pixel(x: Int, y: Int, near: Boolean) = when {
+        x in 0 until width && y in 0 until height -> pixels[y * width + x]
+        near -> pixels[y.coerceIn(0, height - 1) * width + x.coerceIn(0, width - 1)]
+        else -> 0
+    }
+}
 
 /** left, top, right, bottom in pixels of the picture. */
 data class Box(val left: Float, val top: Float, val right: Float, val bottom: Float) {
@@ -30,7 +54,7 @@ class Body(val x: FloatArray, val y: FloatArray, val score: FloatArray) {
         Box(s.minOf { x[it] }, s.minOf { y[it] }, s.maxOf { x[it] }, s.maxOf { y[it] })
     }
 
-    /** The 33 points of MediaPipe, which the detector uses. The ones RTMPose does not have are at the left hip. */
+    /** The 33 points the detector knows (numbered like in MediaPipe). The ones RTMPose does not have are at the left hip. */
     fun toPerson(width: Int, height: Int) = Person(List(33) { i -> (AT[i] ?: 11).let { Pt(x[it] / width, y[it] / height) } })
 
     companion object {
@@ -118,30 +142,10 @@ object PoseImage {
         val x0 = (b.left + b.right) / 2 - WIDTH / 2 * k
         val y0 = (b.top + b.bottom) / 2 - HEIGHT / 2 * k
         val size = WIDTH * HEIGHT
-        for (row in 0 until HEIGHT) {
-            val y = y0 + row * k
-            val top = floor(y).toInt()
-            val fy = y - top
-            for (column in 0 until WIDTH) {
-                val x = x0 + column * k
-                val left = floor(x).toInt()
-                val fx = x - left
-                val a = p.at(left, top)
-                val c = p.at(left + 1, top)
-                val d = p.at(left, top + 1)
-                val e = p.at(left + 1, top + 1)
-                val i = row * WIDTH + column
-                for (color in 0..2) {
-                    val s = 16 - 8 * color
-                    val upper = (a shr s and 255) * (1 - fx) + (c shr s and 255) * fx
-                    val lower = (d shr s and 255) * (1 - fx) + (e shr s and 255) * fx
-                    to[color * size + i] = (upper * (1 - fy) + lower * fy - MEAN[color]) / STD[color]
-                }
-            }
+        for (row in 0 until HEIGHT) for (column in 0 until WIDTH) p.at(x0 + column * k, y0 + row * k, false) { color, v ->
+            to[color * size + row * WIDTH + column] = (v - MEAN[color]) / STD[color]
         }
     }
-
-    private fun Picture.at(x: Int, y: Int) = if (x < 0 || y < 0 || x >= width || y >= height) 0 else pixels[y * width + x]
 
     /** The most likely column and row of each point, two steps per pixel. */
     fun read(columns: Array<FloatArray>, rows: Array<FloatArray>, b: Box): Body {
