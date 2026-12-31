@@ -100,6 +100,6 @@ Videos, poses and models are git-ignored. `clips.json` and `data/raw.json` (loca
 
 RTMPose and YOLOX are under the Apache license 2.0 (see `licenses/`).
 
-The climbing shots in the video are free stock clips from [Mixkit](https://mixkit.co/free-stock-video/bouldering/). The music is [Punk](https://freemusicarchive.org/music/holiznacc0/rock-montage/punk/) by HoliznaCC0 ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)), edited for the video.
+The climbing shots in the video are free stock clips from [Mixkit](https://mixkit.co/free-stock-video/bouldering/). The music is [Dance Robot ACTIVATE](https://freemusicarchive.org/music/Loyalty_Freak_Music/ROLLER_DISCO_DANCE_DANCE/Loyalty_Freak_Music_-_ROLLER_DISCO_DANCE_DANCE_-_02_Dance_Robot_ACTIVATE/) by Loyalty Freak Music ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)), edited for the video.
 
 The font is [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) (OFL, see `licenses/`).
