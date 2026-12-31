@@ -32,17 +32,26 @@ data class Clip(
     val imported: Boolean,
     val cropCenter: Float, // middle of the 4:5 crop, as a fraction of the height
     val savedUri: String?, // the copy in the gallery, when there is one for this trim
+    val attemptSince: Long, // when it was added or moved to the attempts, whatever day it was filmed
 ) {
     val thumb get() = File(file.parentFile, file.nameWithoutExtension + ".jpg")
     val lengthMs get() = trimEndMs - trimStartMs
+
+    /** Time until this attempt is deleted, if old attempts are. */
+    fun timeLeft(now: Long = System.currentTimeMillis()) = attemptSince + KEEP_ATTEMPTS_MS - now
 }
 
-data class Session(val id: Long, val startedAt: Long, val clips: List<Clip>) {
+/** deletedAttempts: how many attempts were deleted for being old. They still count. */
+data class Session(val id: Long, val startedAt: Long, val clips: List<Clip>, val deletedAttempts: Int = 0) {
     val sends = clips.filter { it.isSend }
     val attempts = clips.filter { !it.isSend }
+    val attemptCount get() = attempts.size + deletedAttempts
+    val isEmpty get() = clips.isEmpty() && deletedAttempts == 0
     val date: LocalDate get() = dateOf(startedAt)
     val lastActivity get() = max(startedAt, clips.maxOfOrNull { it.takenAt } ?: 0L)
 }
+
+const val KEEP_ATTEMPTS_MS = 24 * 3_600_000L
 
 fun dateOf(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
 
@@ -51,7 +60,7 @@ fun moveDays(ms: Long, from: LocalDate, to: LocalDate): Long =
     Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).plusDays(ChronoUnit.DAYS.between(from, to)).toInstant().toEpochMilli()
 
 /** All sessions and clips. Clips are files in the app's own storage, described in a small database. */
-class Library private constructor(context: Context) {
+class Library internal constructor(context: Context) {
     private val app = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private val db = Db(app)
@@ -61,6 +70,15 @@ class Library private constructor(context: Context) {
 
     /** Newest first. Null until loaded. */
     val sessions: StateFlow<List<Session>?> = _sessions
+
+    private val settings = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val _deletesAttempts = MutableStateFlow(settings.getBoolean(DELETE_ATTEMPTS, false))
+
+    /** The setting to delete attempts after 24 hours. Off unless the user turns it on. */
+    val deletesAttempts: StateFlow<Boolean> = _deletesAttempts
+
+    /** Clips are being saved to the gallery, so none may be deleted by itself. */
+    @Volatile var saving = false
 
     init {
         scope.launch { reload() }
@@ -75,7 +93,7 @@ class Library private constructor(context: Context) {
             buildList {
                 while (c.moveToNext()) {
                     val id = c.getLong(0)
-                    add(Session(id, c.getLong(1), clips[id].orEmpty()))
+                    add(Session(id, c.getLong(1), clips[id].orEmpty(), c.getInt(c.getColumnIndexOrThrow("deleted_attempts"))))
                 }
             }
         }
@@ -88,6 +106,7 @@ class Library private constructor(context: Context) {
             long("id"), long("session_id"), File(folder, text("file")), long("taken_at"), long("duration"),
             long("trim_start"), long("trim_end"), long("is_send") == 1L, long("unsure") == 1L, long("imported") == 1L,
             c.getFloat(c.getColumnIndexOrThrow("crop_center")), text("saved_uri"),
+            long("attempt_since"),
         )
     }
 
@@ -107,6 +126,7 @@ class Library private constructor(context: Context) {
                 put("session_id", sessionId); put("file", file.name); put("taken_at", takenAt)
                 put("duration", durationMs); put("trim_start", trimStartMs); put("trim_end", trimEndMs)
                 put("is_send", isSend); put("unsure", unsure); put("imported", imported); put("crop_center", cropCenter)
+                put("attempt_since", System.currentTimeMillis())
             },
         )
         reload()
@@ -118,7 +138,11 @@ class Library private constructor(context: Context) {
         reload()
     }
 
-    fun setSend(ids: Collection<Long>, isSend: Boolean) = edit(ids) { put("is_send", isSend); put("unsure", false) }
+    fun setSend(ids: Collection<Long>, isSend: Boolean) = edit(ids) {
+        put("is_send", isSend); put("unsure", false)
+        if (!isSend) put("attempt_since", System.currentTimeMillis()) // a send moved by mistake is not deleted at once
+    }
+
     fun move(ids: Collection<Long>, sessionId: Long) = edit(ids) { put("session_id", sessionId) }
     fun setSaved(id: Long, uri: String) = edit(listOf(id)) { put("saved_uri", uri) }
     fun setCut(id: Long, startMs: Long, endMs: Long, cropCenter: Float) = edit(listOf(id)) {
@@ -153,27 +177,63 @@ class Library private constructor(context: Context) {
         reload()
     }
 
+    fun setDeletesAttempts(on: Boolean) {
+        settings.edit().putBoolean(DELETE_ATTEMPTS, on).apply()
+        _deletesAttempts.value = on
+        CleanUpJob.schedule(app, on)
+        deleteOldAttempts()
+    }
+
+    /** Deletes the videos of attempts older than 24 hours, if the user asked for it. The session keeps their number. */
+    fun deleteOldAttempts(now: Long = System.currentTimeMillis()) = scope.launch {
+        if (!_deletesAttempts.value || saving) return@launch
+        val old = db.readableDatabase.query("clip", null, "is_send=0", null, null, null, null).use { c ->
+            buildList { while (c.moveToNext()) add(clip(c)) }
+        }.filter { it.timeLeft(now) <= 0 }
+        old.forEach {
+            if (!it.file.delete() && it.file.exists()) return@forEach // try again next time
+            it.thumb.delete()
+            db.writableDatabase.beginTransaction()
+            try {
+                db.writableDatabase.execSQL("UPDATE session SET deleted_attempts = deleted_attempts + 1 WHERE id=?", arrayOf(it.sessionId))
+                db.writableDatabase.delete("clip", "id=?", arrayOf("${it.id}"))
+                db.writableDatabase.setTransactionSuccessful()
+            } finally {
+                db.writableDatabase.endTransaction()
+            }
+        }
+        if (old.isNotEmpty()) reload()
+    }
+
     private fun remove(clip: Clip) {
         db.writableDatabase.delete("clip", "id=?", arrayOf("${clip.id}"))
         clip.file.delete()
         clip.thumb.delete()
     }
 
-    private class Db(context: Context) : SQLiteOpenHelper(context, "library.db", null, 1) {
+    private class Db(context: Context) : SQLiteOpenHelper(context, "library.db", null, 2) {
         override fun onCreate(db: SQLiteDatabase) {
-            db.execSQL("CREATE TABLE session (id INTEGER PRIMARY KEY, started_at INTEGER NOT NULL)")
+            db.execSQL("CREATE TABLE session (id INTEGER PRIMARY KEY, started_at INTEGER NOT NULL, deleted_attempts INTEGER NOT NULL DEFAULT 0)")
             db.execSQL(
                 "CREATE TABLE clip (id INTEGER PRIMARY KEY, session_id INTEGER NOT NULL, file TEXT NOT NULL, " +
                     "taken_at INTEGER NOT NULL, duration INTEGER NOT NULL, trim_start INTEGER NOT NULL, " +
                     "trim_end INTEGER NOT NULL, is_send INTEGER NOT NULL, unsure INTEGER NOT NULL, " +
-                    "imported INTEGER NOT NULL, crop_center REAL NOT NULL, saved_uri TEXT)",
+                    "imported INTEGER NOT NULL, crop_center REAL NOT NULL, saved_uri TEXT, " +
+                    "attempt_since INTEGER NOT NULL DEFAULT 0)",
             )
         }
 
-        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+        override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+            if (oldVersion < 2) {
+                db.execSQL("ALTER TABLE session ADD COLUMN deleted_attempts INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE clip ADD COLUMN attempt_since INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE clip SET attempt_since = ${System.currentTimeMillis()}") // 24 hours from now
+            }
+        }
     }
 
     companion object {
+        private const val DELETE_ATTEMPTS = "delete_attempts"
         @Volatile private var instance: Library? = null
         fun get(context: Context) = instance ?: synchronized(this) { instance ?: Library(context).also { instance = it } }
     }

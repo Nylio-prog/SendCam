@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -26,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.nylio.sendcam.data.Clip
+import com.nylio.sendcam.data.Library
 import com.nylio.sendcam.data.saveForInstagram
 import kotlinx.coroutines.CancellationException
 
@@ -51,6 +53,11 @@ fun SaveSheet(clips: List<Clip>, onClose: () -> Unit) {
             }
             done++
         }
+    }
+    DisposableEffect(Unit) {
+        val library = Library.get(context)
+        library.saving = true
+        onDispose { library.saving = false }
     }
     ModalBottomSheet(onClose, containerColor = Panel) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 20.dp).navigationBarsPadding(), Arrangement.spacedBy(14.dp)) {

@@ -7,11 +7,12 @@ An Android app that films your boulder attempts by itself. Prop up the phone and
 - **Films by itself**, with nothing to set up. Clips are trimmed to 1.5 seconds before the climb, a few seconds after the top of a send, and 1.5 seconds after a fall. The file keeps up to 6 seconds before the climb, so the trim can be corrected.
 - **Guesses sends:** both hands near the top of the picture. After each climb, one tap corrects a wrong guess.
 - **Sessions by date**, each with a tab for sends and one for attempts. Clips can be moved, trimmed again or deleted.
+- **Saves space, if you want.** Everything is kept by default. A setting deletes the videos of attempts after 24 hours; the session keeps their number, and sends are never deleted.
 - **Safe to leave.** When another app is opened, the clip being filmed is saved and the camera is freed. It continues when you come back.
 - **Instagram.** Films in 9:16, shows the 4:5 area, and saves trimmed 4:5 copies to the album *SendCam*.
 - **Import** videos: they go to the session of the day they were filmed. The day can be changed, before the import and later.
 
-Everything runs on the phone. Nothing is uploaded.
+Everything runs on the phone. Nothing is uploaded, and clips stay in the app's own storage: Google Photos and Drive only see the copies saved for Instagram.
 
 ## How it works
 

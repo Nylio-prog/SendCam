@@ -26,6 +26,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,12 +69,15 @@ fun rememberVideoPicker(onPicked: (List<Uri>) -> Unit): () -> Unit {
 }
 
 @Composable
-fun HomeScreen(sessions: List<Session>?, onOpen: (Long) -> Unit, onNew: () -> Unit, onContinue: (Long) -> Unit, onImport: (List<Uri>) -> Unit) {
+fun HomeScreen(
+    sessions: List<Session>?, onOpen: (Long) -> Unit, onNew: () -> Unit, onContinue: (Long) -> Unit, onImport: (List<Uri>) -> Unit, onSettings: () -> Unit,
+) {
     val pick = rememberVideoPicker(onImport)
     Column(Modifier.fillMaxSize().background(Wall).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Sessions", Modifier.weight(1f), style = MaterialTheme.typography.headlineLarge)
             TextButton(onClick = pick) { Text("Import videos", color = Dust) }
+            IconButton(onSettings) { Icon(Icons.Filled.Settings, "Settings", tint = Dust) }
         }
         Box(Modifier.weight(1f)) {
             when {
@@ -125,7 +132,7 @@ private fun SessionRow(session: Session, onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             val strip = (session.sends + session.attempts).take(5)
             if (strip.isEmpty()) {
-                Box(Modifier.height(116.dp), Alignment.CenterStart) { Text("Nothing filmed yet", color = Dust) }
+                Box(Modifier.height(116.dp), Alignment.CenterStart) { Text(if (session.isEmpty) "Nothing filmed yet" else "Videos deleted", color = Dust) }
             } else {
                 Row(Modifier.height(116.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     strip.forEach { Thumb(it, Modifier.width(65.dp).height(116.dp), dim = !it.isSend) }
@@ -137,10 +144,10 @@ private fun SessionRow(session: Session, onClick: () -> Unit) {
                     count(session.sends.size, "send"), color = if (session.sends.isEmpty()) Dust else Tape,
                     style = MaterialTheme.typography.titleMedium,
                 )
-                if (session.attempts.isNotEmpty()) {
+                if (session.attemptCount > 0) {
                     Spacer(Modifier.width(16.dp))
-                    ChalkTally(session.attempts.size, Modifier.semantics { contentDescription = count(session.attempts.size, "attempt") }, max = 20)
-                    Text("${session.attempts.size}", color = Dust, style = MaterialTheme.typography.titleMedium)
+                    ChalkTally(session.attemptCount, Modifier.semantics { contentDescription = count(session.attemptCount, "attempt") }, max = 20)
+                    Text("${session.attemptCount}", color = Dust, style = MaterialTheme.typography.titleMedium)
                 }
             }
         }

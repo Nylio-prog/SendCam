@@ -27,6 +27,7 @@ import com.nylio.sendcam.ui.ImportScreen
 import com.nylio.sendcam.ui.RecordScreen
 import com.nylio.sendcam.ui.SendCamTheme
 import com.nylio.sendcam.ui.SessionScreen
+import com.nylio.sendcam.ui.SettingsScreen
 import java.time.LocalDate
 
 class MainActivity : ComponentActivity() {
@@ -34,6 +35,11 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
         setContent { SendCamTheme { Surface { App() } } }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        Library.get(this).deleteOldAttempts()
     }
 }
 
@@ -53,12 +59,13 @@ private fun App() {
                 sessions, onOpen = { nav.navigate("session/$it") },
                 onNew = {
                     // An empty session of today is used again instead of piling up
-                    val new = sessions?.find { it.clips.isEmpty() && it.date == LocalDate.now() }?.id ?: library.newSession()
+                    val new = sessions?.find { it.isEmpty && it.date == LocalDate.now() }?.id ?: library.newSession()
                     nav.navigate("session/$new"); nav.navigate("record/$new") },
                 onContinue = { nav.navigate("session/$it"); nav.navigate("record/$it") },
-                onImport = startImport,
+                onImport = startImport, onSettings = { nav.navigate("settings") },
             )
         }
+        composable("settings") { SettingsScreen(library) { nav.popBackStack() } }
         composable("session/{id}", id) { entry ->
             val list = sessions ?: return@composable
             val session = list.find { it.id == entry.arguments!!.getLong("id") }
@@ -72,7 +79,9 @@ private fun App() {
         composable("clip/{id}", id) { entry ->
             val list = sessions ?: return@composable
             val clip = list.flatMap { it.clips }.find { it.id == entry.arguments!!.getLong("id") }
-            if (clip != null) ClipScreen(clip, list, library) { nav.popBackStack() }
+            // It may be an old attempt that was just deleted
+            if (clip == null) LaunchedEffect(Unit) { nav.popBackStack("clip/{id}", true) }
+            else ClipScreen(clip, list, library) { nav.popBackStack() }
         }
         composable("import") {
             val list = sessions ?: return@composable

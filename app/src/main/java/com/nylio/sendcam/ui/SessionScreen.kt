@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.pager.HorizontalPager
@@ -44,6 +45,7 @@ import androidx.compose.material3.TabRowDefaults.tabIndicatorOffset
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,12 +66,17 @@ import kotlinx.coroutines.launch
 
 fun seconds(ms: Long) = "%d:%02d".format((ms + 500) / 60_000, (ms + 500) / 1000 % 60)
 
+fun hoursLeft(ms: Long) = if (ms < HOUR) "Under 1 h left" else "${ms / HOUR} h left"
+
+private const val HOUR = 3_600_000L
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SessionScreen(
     session: Session, library: Library, onBack: () -> Unit, onRecord: () -> Unit, onClip: (Long) -> Unit, onImport: (List<Uri>) -> Unit,
 ) {
-    val pager = rememberPagerState(if (session.sends.isEmpty() && session.attempts.isNotEmpty()) 1 else 0) { 2 }
+    val deletes by library.deletesAttempts.collectAsState()
+    val pager = rememberPagerState(if (session.sends.isEmpty() && session.attemptCount > 0) 1 else 0) { 2 }
     val scope = rememberCoroutineScope()
     var picked by remember { mutableStateOf(emptySet<Long>()) }
     var menu by remember { mutableStateOf(false) }
@@ -111,7 +118,7 @@ fun SessionScreen(
             pager.currentPage, containerColor = Wall, contentColor = Chalk,
             indicator = { TabRowDefaults.SecondaryIndicator(Modifier.tabIndicatorOffset(it[pager.currentPage]), 3.dp, if (onSends) Tape else Chalk) },
         ) {
-            listOf("Sends" to session.sends.size, "Attempts" to session.attempts.size).forEachIndexed { i, (name, n) ->
+            listOf("Sends" to session.sends.size, "Attempts" to session.attemptCount).forEachIndexed { i, (name, n) ->
                 Tab(pager.currentPage == i, { picked = emptySet(); scope.launch { pager.animateScrollToPage(i) } }, unselectedContentColor = Dust) {
                     Text("$name  $n", Modifier.padding(vertical = 14.dp), style = MaterialTheme.typography.titleMedium)
                 }
@@ -122,7 +129,9 @@ fun SessionScreen(
             if (clips.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
                     Text(
-                        if (page == 0) "No sends yet. Climbs where both hands reach the top of the picture land here." else "No attempts yet. Falls and climbs the app wasn't sure about land here. Hold one down to move it to your sends.",
+                        if (page == 0) "No sends yet. Climbs where both hands reach the top of the picture land here."
+                        else if (session.deletedAttempts > 0) "${count(session.deletedAttempts, "attempt")}. The videos were deleted after 24 hours."
+                        else "No attempts yet. Falls and climbs the app wasn't sure about land here. Hold one down to move it to your sends.",
                         color = Dust, style = MaterialTheme.typography.bodyLarge,
                     )
                 }
@@ -130,6 +139,13 @@ fun SessionScreen(
                 GridCells.Fixed(3), contentPadding = PaddingValues(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
+                if (page == 1 && (deletes || session.deletedAttempts > 0)) item(span = { GridItemSpan(maxLineSpan) }) {
+                    val gone = if (session.deletedAttempts > 0) "${count(session.deletedAttempts, "older video")} deleted. " else ""
+                    Text(
+                        gone + if (deletes) "Attempts are deleted after 24 hours. If one was a send, hold it down and move it to your sends." else "",
+                        Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp), color = Dust, style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
                 items(clips, key = { it.id }) { clip ->
                     val on = clip.id in picked
                     Box(
@@ -145,7 +161,10 @@ fun SessionScreen(
                     ) {
                         Thumb(clip, Modifier.fillMaxSize().then(if (on) Modifier.border(3.dp, Chalk, RoundedCornerShape(10.dp)) else Modifier), corner = 10)
                         Label(seconds(clip.lengthMs), Modifier.align(Alignment.BottomEnd))
-                        if (clip.unsure) Label("Check end", Modifier.align(Alignment.TopStart))
+                        Column(Modifier.align(Alignment.TopStart)) {
+                            if (deletes && !clip.isSend) Label(hoursLeft(clip.timeLeft()), Modifier)
+                            if (clip.unsure) Label("Check end", Modifier)
+                        }
                         if (clip.savedUri != null) Icon(
                             Icons.Filled.Check, "Saved to gallery",
                             Modifier.align(Alignment.BottomStart).padding(6.dp).background(Color.Black.copy(.6f), RoundedCornerShape(5.dp)).padding(2.dp),
