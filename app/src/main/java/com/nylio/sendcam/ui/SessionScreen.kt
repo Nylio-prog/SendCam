@@ -134,7 +134,7 @@ fun SessionScreen(
                 Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
                     Text(
                         if (page == 0) stringResource(R.string.no_sends)
-                        else if (session.deletedAttempts > 0) stringResource(R.string.all_deleted, session.deletedAttempts)
+                        else if (session.deletedAttempts > 0) pluralStringResource(R.plurals.all_deleted, session.deletedAttempts, session.deletedAttempts)
                         else stringResource(R.string.no_attempts),
                         color = Dust, style = MaterialTheme.typography.bodyLarge,
                     )
@@ -144,7 +144,7 @@ fun SessionScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 if (page == 1 && (deletes || session.deletedAttempts > 0)) item(span = { GridItemSpan(maxLineSpan) }) {
-                    val gone = if (session.deletedAttempts > 0) stringResource(R.string.older_deleted, session.deletedAttempts) + " " else ""
+                    val gone = if (session.deletedAttempts > 0) pluralStringResource(R.plurals.older_deleted, session.deletedAttempts, session.deletedAttempts) + " " else ""
                     Text(
                         gone + if (deletes) stringResource(R.string.attempts_note) else "",
                         Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp), color = Dust, style = MaterialTheme.typography.bodyMedium,

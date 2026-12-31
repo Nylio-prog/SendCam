@@ -59,12 +59,12 @@ class ImportDayTest {
         }
         waitFor(hasText("Wednesday 30 December"))
         picture("import_1")
-        rule.onNodeWithText("Change day").performClick()
+        rule.onNodeWithText("Change date").performClick()
         picture("import_2")
         rule.onNode(hasText("December 23, 2026", substring = true)).performClick()
-        rule.onNodeWithText("Set day").performClick()
+        rule.onNodeWithText("Set date").performClick()
         waitFor(hasText("Wednesday 23 December"))
-        assertEquals("both videos move together", 1, rule.onAllNodesWithText("Change day").fetchSemanticsNodes().size)
+        assertEquals("both videos move together", 1, rule.onAllNodesWithText("Change date").fetchSemanticsNodes().size)
         picture("import_3")
         rule.onNodeWithText("Import").performClick()
 
@@ -73,9 +73,9 @@ class ImportDayTest {
         assertEquals(LocalDate.of(2026, 12, 23), session.date)
         assertTrue(session.clips.all { dateOf(it.takenAt) == session.date })
 
-        rule.onNodeWithContentDescription("Change day").performClick()
+        rule.onNodeWithContentDescription("Change date").performClick()
         rule.onNode(hasText("December 21, 2026", substring = true)).performClick()
-        rule.onNodeWithText("Set day").performClick()
+        rule.onNodeWithText("Set date").performClick()
         waitFor(hasText("Monday 21 December"))
         picture("import_4")
         session = library.sessions.value!!.single()

@@ -81,7 +81,7 @@ fun SettingsScreen(library: Library, uhd: suspend (Context) -> Boolean = { withC
         ) {
             Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(R.string.delete_after_24), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.delete_after_24_text), color = Dust)
+                Text(stringResource(if (albums.attempts == null) R.string.only_inside else R.string.copies_not_deleted), color = Dust)
             }
             Switch(
                 deletes, null,
@@ -91,12 +91,8 @@ fun SettingsScreen(library: Library, uhd: suspend (Context) -> Boolean = { withC
                 ),
             )
         }
-        Text(
-            stringResource(if (albums.attempts == null) R.string.only_inside else R.string.copies_not_deleted),
-            Modifier.padding(horizontal = 20.dp), color = Dust,
-        )
         Column(
-            Modifier.fillMaxWidth().padding(top = 14.dp).clickable(onClickLabel = stringResource(R.string.choose)) { choosingQuality = true }.padding(horizontal = 20.dp, vertical = 14.dp),
+            Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.choose)) { choosingQuality = true }.padding(horizontal = 20.dp, vertical = 14.dp),
             Arrangement.spacedBy(4.dp),
         ) {
             Text(stringResource(R.string.video_quality), style = MaterialTheme.typography.titleMedium)
@@ -123,10 +119,8 @@ fun SettingsScreen(library: Library, uhd: suspend (Context) -> Boolean = { withC
                 Text(kind.album(albums)?.let(::albumName) ?: stringResource(R.string.not_copied), color = Dust)
             }
         }
-        if (albums.sends != null || albums.attempts != null) Text(
-            stringResource(R.string.copies_when) +
-                if (waiting > 0) " " + stringResource(R.string.clips_waiting, waiting) else "",
-            Modifier.padding(horizontal = 20.dp), color = Dust,
+        if (waiting > 0 && (albums.sends != null || albums.attempts != null)) Text(
+            pluralStringResource(R.plurals.clips_waiting, waiting, waiting), Modifier.padding(horizontal = 20.dp), color = Dust,
         )
         Column(
             Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 24.dp).clickable(onClickLabel = stringResource(R.string.choose)) { choosingLanguage = true }

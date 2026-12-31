@@ -89,7 +89,7 @@ fun ImportScreen(uris: List<Uri>, sessions: List<Session>, library: Library, onD
         val videos = uris.mapNotNull { readVideo(context, it) }.sortedBy { it.takenAt }
         entries += videos.map { Entry(it, it.takenAt, sessionFor(it.takenAt, sessions)?.id, false) }
         val unreadable = uris.size - videos.size
-        if (unreadable > 0) problem = context.getString(R.string.unreadable, unreadable)
+        if (unreadable > 0) problem = context.resources.getQuantityString(R.plurals.unreadable, unreadable, unreadable)
         reading = false
     }
 
@@ -112,7 +112,7 @@ fun ImportScreen(uris: List<Uri>, sessions: List<Session>, library: Library, onD
         if (failed.isEmpty()) return@launch onDone(last)
         entries.clear() // only the failed ones stay, so trying again doesn't copy the others twice
         entries += failed
-        problem = context.getString(R.string.not_imported, failed.size)
+        problem = context.resources.getQuantityString(R.plurals.not_imported, failed.size, failed.size)
     }
 
     Column(Modifier.fillMaxSize().background(Wall).statusBarsPadding()) {

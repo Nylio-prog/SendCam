@@ -73,7 +73,7 @@ fun SaveSheet(clips: List<Clip>, onClose: () -> Unit) {
                     Text(pluralStringResource(R.plurals.climbs_saved, saved.size, saved.size), style = MaterialTheme.typography.headlineSmall)
                     Text(stringResource(R.string.saved_text, albumName(Library.get(context).albums.value.instagram)), color = Dust)
                 }
-                if (failed > 0) Text(stringResource(R.string.not_saved, failed))
+                if (failed > 0) Text(pluralStringResource(R.plurals.not_saved, failed, failed))
                 if (saved.isNotEmpty()) {
                     context.packageManager.getLaunchIntentForPackage(INSTAGRAM)?.let { open ->
                         MainButton(stringResource(R.string.open_instagram), Modifier.fillMaxWidth()) { context.startActivity(open); onClose() }

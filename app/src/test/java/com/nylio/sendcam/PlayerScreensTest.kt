@@ -164,7 +164,7 @@ class PlayerScreensTest {
         rule.onNodeWithContentDescription("Pause").performClick()
         rule.mainClock.advanceTimeBy(100)
         rule.onNodeWithContentDescription("Play").assertExists()
-        rule.onNodeWithContentDescription("Turn sound off").performClick()
+        rule.onNodeWithContentDescription("Mute").performClick()
         val end = System.currentTimeMillis() + 5000
         while (!library.sessions.value!!.single().clips.single().muted && System.currentTimeMillis() < end) Thread.sleep(5)
         assertTrue(library.sessions.value!!.single().clips.single().muted)
@@ -176,28 +176,28 @@ class PlayerScreensTest {
         var uhd by mutableStateOf(true)
         show { key(uhd) { SettingsScreen(library, { uhd }) {} } }
         rule.onNodeWithText("Video quality").performClick()
-        rule.onNodeWithText("Full HD, about 110 MB a minute").assertIsSelected()
-        rule.onNodeWithText("4K, about 330 MB a minute").performClick()
+        rule.onNodeWithText("Full HD, about 110 MB/min").assertIsSelected()
+        rule.onNodeWithText("4K, about 330 MB/min").performClick()
         assertEquals("after a restart", Quality.Uhd, restarted().quality.value)
-        rule.onNodeWithText("Uses 768 MB", substring = true).assertExists() // the buffer grows with it
+        rule.onNodeWithText("(768 MB)", substring = true).assertExists() // the buffer grows with it
         library.setQuality(Quality.FullHd)
         rule.waitForIdle()
         picture("settings_quality")
         uhd = false
         rule.waitForIdle()
         rule.onNodeWithText("Video quality").performClick()
-        rule.onNodeWithText("This phone can't film in 4K with SendCam.").assertExists()
+        rule.onNodeWithText("4K isn't available on this phone.").assertExists()
         assertEquals(0, rule.onAllNodesWithText("4K, about", substring = true).fetchSemanticsNodes().size)
     }
 
     @Test fun minutesCanBeChosen() {
         val library = Library(app)
         show { SettingsScreen(library) {} }
-        rule.onNodeWithText("The camera keeps the last 2 min", substring = true).assertExists()
+        rule.onNodeWithText("Keeps the last 2 min", substring = true).assertExists()
         rule.onNodeWithText("Missed climbs").performClick()
         rule.onNodeWithText("2 min, 256 MB").assertIsSelected()
         rule.onNodeWithText("5 min, 640 MB").performClick()
-        rule.onNodeWithText("The camera keeps the last 5 min", substring = true).assertExists()
+        rule.onNodeWithText("Keeps the last 5 min", substring = true).assertExists()
         assertEquals("after a restart", 5, restarted().rewindMinutes.value)
     }
 
@@ -213,7 +213,7 @@ class PlayerScreensTest {
         assertEquals(null, library.albums.value.attempts)
         assertEquals("Movies/SendCam", library.albums.value.sends)
         rule.onNodeWithText("Not copied").assertExists()
-        rule.onNodeWithText("Saved for Instagram").performClick()
+        rule.onNodeWithText("For Instagram").performClick()
         assertEquals(0, rule.onAllNodesWithText("Don't copy").fetchSemanticsNodes().size)
         rule.onNodeWithText("Cancel").performClick()
         rule.onNodeWithText("Attempts").performClick()

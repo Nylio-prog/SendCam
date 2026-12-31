@@ -191,7 +191,7 @@ internal fun Live(
             if (saved != null && !state.filming && !state.rescuing && state.error == null) {
                 val button = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
                 if (saved.rescued) QuietButton(stringResource(R.string.trim_it), button) { onTrim(saved.clipId) }
-                else QuietButton(stringResource(if (saved.isSend) R.string.not_a_send else R.string.was_a_send), button) { onCorrect(!saved.isSend) }
+                else QuietButton(stringResource(if (saved.isSend) R.string.move_to_attempts else R.string.move_to_sends), button) { onCorrect(!saved.isSend) }
             }
         }
         Spacer(Modifier.weight(1f))
@@ -224,11 +224,11 @@ fun MissedSheet(rewindMs: Long?, minutes: Int, onClose: () -> Unit, onSave: (Boo
         if (rewindMs != null && rewindMs >= 2000) {
             Text(saveLast(rewindMs), style = MaterialTheme.typography.headlineSmall)
             Text(stringResource(R.string.missed_text), color = Dust)
-            MainButton(stringResource(R.string.was_a_send), Modifier.fillMaxWidth()) { onSave(true) }
+            MainButton(stringResource(R.string.save_as_send), Modifier.fillMaxWidth()) { onSave(true) }
             Button(
                 { onSave(false) }, Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = RoundedCornerShape(18.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Seam, contentColor = Chalk),
-            ) { Text(stringResource(R.string.was_an_attempt)) }
+            ) { Text(stringResource(R.string.save_as_attempt)) }
         } else {
             Text(stringResource(R.string.nothing_to_save), style = MaterialTheme.typography.headlineSmall)
             Text(

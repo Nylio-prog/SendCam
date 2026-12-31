@@ -80,21 +80,21 @@ class FilmingScreenTest {
     }
 
     @Test fun missedClimbCanBeSaved() {
-        rule.onNodeWithText("It was a send").performClick()
+        rule.onNodeWithText("Move to sends").performClick()
         assertEquals(true, corrected)
         rule.onNodeWithText("Missed a climb?").performClick()
         rule.onNodeWithText("Save the last 2 min?").assertExists()
-        rule.onNodeWithText("It was an attempt").performClick()
+        rule.onNodeWithText("Save as attempt").performClick()
         rule.waitForIdle()
         assertEquals(false, rescued)
         state = state.copy(saved = Saved(7, false, rescued = true)); rule.waitForIdle()
         picture("rescued")
-        rule.onNodeWithText("Trim it").performClick()
+        rule.onNodeWithText("Trim").performClick()
         assertEquals(7L, trimmed)
         rewindMs = null
         rule.onNodeWithText("Missed a climb?").performClick()
         rule.onNodeWithText("Nothing to save").assertExists()
-        rule.onNodeWithText("too full", substring = true).assertExists()
+        rule.onNodeWithText("Not enough storage", substring = true).assertExists()
     }
 
     @Test fun tapSwitchesBetweenWideAndOne() {
