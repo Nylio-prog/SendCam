@@ -4,6 +4,7 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -23,15 +24,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.nylio.sendcam.R
 import com.nylio.sendcam.data.Albums
 import com.nylio.sendcam.data.DEFAULT_ALBUM
 
-enum class Copies(val title: String, val album: (Albums) -> String?, val with: (Albums, String?) -> Albums) {
-    Sends("Sends", { it.sends }, { all, album -> all.copy(sends = album) }),
-    Attempts("Attempts", { it.attempts }, { all, album -> all.copy(attempts = album) }),
-    Instagram("Saved for Instagram", { it.instagram }, { all, album -> all.copy(instagram = album ?: DEFAULT_ALBUM) }),
+enum class Copies(@StringRes val title: Int, val album: (Albums) -> String?, val with: (Albums, String?) -> Albums) {
+    Sends(R.string.sends, { it.sends }, { all, album -> all.copy(sends = album) }),
+    Attempts(R.string.attempts, { it.attempts }, { all, album -> all.copy(attempts = album) }),
+    Instagram(R.string.saved_for_instagram, { it.instagram }, { all, album -> all.copy(instagram = album ?: DEFAULT_ALBUM) }),
 }
 
 private const val STORAGE = "com.android.externalstorage.documents"
@@ -68,18 +71,18 @@ fun AlbumDialog(kind: Copies, current: String?, onClose: () -> Unit, onChoose: (
     }
     AlertDialog(
         onClose,
-        title = { Text(kind.title) },
+        title = { Text(stringResource(kind.title)) },
         text = {
             Column {
                 options.forEach { folder ->
-                    Choice(folder?.let(::albumName) ?: "Don't copy", folder == current) { onChoose(folder) }
+                    Choice(folder?.let(::albumName) ?: stringResource(R.string.dont_copy), folder == current) { onChoose(folder) }
                 }
-                if (refused) Text("Choose a folder inside Movies, Pictures or DCIM.", Modifier.padding(top = 8.dp), color = Chalk)
+                if (refused) Text(stringResource(R.string.wrong_folder), Modifier.padding(top = 8.dp), color = Chalk)
             }
         },
         confirmButton = {
-            TextButton({ pick.launch(DocumentsContract.buildDocumentUri(STORAGE, "primary:Movies")) }) { Text("Another album") }
+            TextButton({ pick.launch(DocumentsContract.buildDocumentUri(STORAGE, "primary:Movies")) }) { Text(stringResource(R.string.another_album)) }
         },
-        dismissButton = { TextButton(onClose) { Text("Cancel", color = Chalk) } },
+        dismissButton = { TextButton(onClose) { Text(stringResource(R.string.cancel), color = Chalk) } },
     )
 }

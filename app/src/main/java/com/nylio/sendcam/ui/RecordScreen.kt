@@ -58,6 +58,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -66,6 +67,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nylio.sendcam.R
 import com.nylio.sendcam.camera.RecordController
 import com.nylio.sendcam.camera.RecordState
 import com.nylio.sendcam.data.CROP_HEIGHT
@@ -87,12 +89,12 @@ fun RecordScreen(sessionId: Long, onTrim: (Long) -> Unit, onBack: () -> Unit) {
     LaunchedEffect(Unit) { if (!camera) ask.launch(arrayOf(Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO)) }
     if (camera) return Camera(sessionId, onTrim, onBack)
     if (asked) Column(Modifier.fillMaxSize().background(Wall).padding(32.dp), Arrangement.Center) {
-        Text("SendCam needs your camera", style = MaterialTheme.typography.headlineSmall)
-        Text("Allow it in the settings to film your climbs.", Modifier.padding(vertical = 12.dp), color = Dust)
-        MainButton("Open settings") {
+        Text(stringResource(R.string.needs_camera), style = MaterialTheme.typography.headlineSmall)
+        Text(stringResource(R.string.allow_camera), Modifier.padding(vertical = 12.dp), color = Dust)
+        MainButton(stringResource(R.string.open_settings)) {
             context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)))
         }
-        TextButton(onBack) { Text("Back", color = Chalk) }
+        TextButton(onBack) { Text(stringResource(R.string.back), color = Chalk) }
     }
 }
 
@@ -167,18 +169,18 @@ internal fun Live(
     LaunchedEffect(state.filming) { while (state.filming) { now = System.currentTimeMillis(); delay(250) } }
     val saved = state.saved
     val (title, detail) = when {
-        state.error != null -> "Camera problem" to state.error
-        state.rescuing -> "Saving your climb" to null
-        state.filming -> "Filming ${seconds(now - state.filmingSinceMs)}" to null
-        saved != null -> (if (saved.isSend) "Send saved" else "Attempt saved") to null
-        state.ready -> "Ready" to "Climb whenever you like. Filming starts and stops by itself."
-        else -> "Fit the whole route" to "Prop the phone up so the last hold is near the top of the bright area. Then just climb."
+        state.error != null -> stringResource(R.string.camera_problem) to stringResource(state.error)
+        state.rescuing -> stringResource(R.string.saving_climb) to null
+        state.filming -> stringResource(R.string.filming, seconds(now - state.filmingSinceMs)) to null
+        saved != null -> stringResource(if (saved.isSend) R.string.send_saved else R.string.attempt_saved) to null
+        state.ready -> stringResource(R.string.ready) to stringResource(R.string.ready_text)
+        else -> stringResource(R.string.fit_route) to stringResource(R.string.fit_route_text)
     }
     // Text on top and buttons at the bottom, both outside the 4:5 area, so the whole route stays visible.
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp).background(Wall.copy(.8f), RoundedCornerShape(24.dp))) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onBack) { Icon(Icons.Filled.Close, "Stop and go back") }
+                IconButton(onBack) { Icon(Icons.Filled.Close, stringResource(R.string.stop_and_back)) }
                 if (state.filming) Box(Modifier.padding(end = 10.dp).size(14.dp).background(Rec, CircleShape))
                 Text(
                     title, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, maxLines = 1,
@@ -188,8 +190,8 @@ internal fun Live(
             if (detail != null) Text(detail, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), color = Dust, style = MaterialTheme.typography.bodyMedium)
             if (saved != null && !state.filming && !state.rescuing && state.error == null) {
                 val button = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
-                if (saved.rescued) QuietButton("Trim it", button) { onTrim(saved.clipId) }
-                else QuietButton(if (saved.isSend) "Not a send" else "It was a send", button) { onCorrect(!saved.isSend) }
+                if (saved.rescued) QuietButton(stringResource(R.string.trim_it), button) { onTrim(saved.clipId) }
+                else QuietButton(stringResource(if (saved.isSend) R.string.not_a_send else R.string.was_a_send), button) { onCorrect(!saved.isSend) }
             }
         }
         Spacer(Modifier.weight(1f))
@@ -198,21 +200,20 @@ internal fun Live(
             ZoomButton(zoom, state.widest, minOf(state.closest, CLOSEST_ZOOM), onZoom)
         }
         Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(10.dp)) {
-            if (state.byHand) MainButton("Stop filming", Modifier.weight(1f), onClick = onByHand)
+            if (state.byHand) MainButton(stringResource(R.string.stop_filming), Modifier.weight(1f), onClick = onByHand)
             else {
-                QuietButton("Missed a climb?", Modifier.weight(1f), enabled = !state.rescuing, onClick = onMissed)
-                if (!state.filming) QuietButton("Film by hand", Modifier.weight(1f), onClick = onByHand)
+                QuietButton(stringResource(R.string.missed_climb), Modifier.weight(1f), enabled = !state.rescuing, onClick = onMissed)
+                if (!state.filming) QuietButton(stringResource(R.string.film_manually), Modifier.weight(1f), onClick = onByHand)
             }
         }
     }
 }
 
-fun lastMinutes(n: Int) = if (n == 1) "last minute" else "last $n minutes"
-
-/** "last 2 minutes", or "last 0:48" while there is less. */
-private fun lastTime(ms: Long): String {
+/** Full minutes, or seconds while there is less. */
+@Composable
+private fun saveLast(ms: Long): String {
     val minutes = ((ms + 5_000) / 60_000).toInt()
-    return if (minutes > 0 && ms - minutes * 60_000L < 5_000) lastMinutes(minutes) else "last ${seconds(ms)}"
+    return if (minutes > 0 && ms - minutes * 60_000L < 5_000) stringResource(R.string.save_last_minutes, minutes) else stringResource(R.string.save_last_time, seconds(ms))
 }
 
 /** For a climb that was not filmed, or not from the start. rewindMs is null if the phone is too full to keep the last minutes. */
@@ -221,18 +222,17 @@ private fun lastTime(ms: Long): String {
 fun MissedSheet(rewindMs: Long?, minutes: Int, onClose: () -> Unit, onSave: (Boolean) -> Unit) = ModalBottomSheet(onClose, containerColor = Panel) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 20.dp).navigationBarsPadding(), Arrangement.spacedBy(14.dp)) {
         if (rewindMs != null && rewindMs >= 2000) {
-            Text("Save the ${lastTime(rewindMs)}?", style = MaterialTheme.typography.headlineSmall)
-            Text("For a climb that wasn't filmed, or not from the start. Trim it now or later.", color = Dust)
-            MainButton("It was a send", Modifier.fillMaxWidth()) { onSave(true) }
+            Text(saveLast(rewindMs), style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(R.string.missed_text), color = Dust)
+            MainButton(stringResource(R.string.was_a_send), Modifier.fillMaxWidth()) { onSave(true) }
             Button(
                 { onSave(false) }, Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = RoundedCornerShape(18.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Seam, contentColor = Chalk),
-            ) { Text("It was an attempt") }
+            ) { Text(stringResource(R.string.was_an_attempt)) }
         } else {
-            Text("Nothing to save", style = MaterialTheme.typography.headlineSmall)
+            Text(stringResource(R.string.nothing_to_save), style = MaterialTheme.typography.headlineSmall)
             Text(
-                if (rewindMs == null) "Your phone is too full to keep the ${lastMinutes(minutes)}. Free up 1 GB and open the camera again."
-                else "The camera has only just started. From now on, the ${lastMinutes(minutes)} ${if (minutes == 1) "is" else "are"} kept.",
+                stringResource(if (rewindMs == null) R.string.too_full else R.string.just_started, minutes),
                 color = Dust,
             )
         }

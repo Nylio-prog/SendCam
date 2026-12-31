@@ -29,6 +29,7 @@ import android.os.SystemClock
 import android.util.Log
 import android.util.Range
 import android.view.Surface
+import com.nylio.sendcam.R
 import java.io.File
 import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
@@ -47,7 +48,7 @@ class Recorder(
     private val onPicture: (picture: Bitmap, timeUs: Long) -> Unit, // about 10 per second, on the analysis thread
     private val rewindMinutes: Int = Rewind.DEFAULT_MINUTES,
     private val quality: Quality = Quality.FullHd,
-    private val onError: (String) -> Unit,
+    private val onError: (Int) -> Unit,
 ) {
     private val cameraThread = HandlerThread("camera").apply { start() }
     private val codecThread = HandlerThread("codec").apply { start() }
@@ -109,17 +110,18 @@ class Recorder(
 
                 override fun onDisconnected(device: CameraDevice) {
                     device.close()
-                    onError("Another app is using the camera.")
+                    onError(R.string.error_other_app)
                 }
 
                 override fun onError(device: CameraDevice, error: Int) {
                     device.close()
-                    onError("The camera stopped (error $error). Go back and open it again.")
+                    Log.e(TAG, "camera error $error")
+                    onError(R.string.error_stopped)
                 }
             }, cameraHandler)
         } catch (e: Exception) {
             Log.e(TAG, "start", e)
-            onError("The camera could not start: ${e.message}")
+            onError(R.string.error_start)
         }
     }
 
@@ -138,10 +140,7 @@ class Recorder(
                 applyZoom.run()
             }
 
-            override fun onConfigureFailed(s: CameraCaptureSession) = onError(
-                if (quality == Quality.FullHd) "This phone's camera refused the settings."
-                else "The camera can't film in ${quality.title} here. Choose Full HD in the settings.",
-            )
+            override fun onConfigureFailed(s: CameraCaptureSession) = onError(if (quality == Quality.FullHd) R.string.error_refused else R.string.error_4k)
         }
         try {
             device.createCaptureSession(
@@ -152,7 +151,7 @@ class Recorder(
             )
         } catch (e: Exception) {
             Log.e(TAG, "session", e)
-            onError("The camera could not start: ${e.message}")
+            onError(R.string.error_start)
         }
     }
 
@@ -194,7 +193,7 @@ class Recorder(
                     videoFormat = format
                     rewind?.setVideoFormat(format)
                 }
-                override fun onError(codec: MediaCodec, e: MediaCodec.CodecException) = onError("The video encoder stopped.")
+                override fun onError(codec: MediaCodec, e: MediaCodec.CodecException) = onError(R.string.error_encoder)
             }, codecHandler)
             configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             encoderSurface = createInputSurface()

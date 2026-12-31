@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.util.Log
 import android.view.Surface
+import androidx.annotation.StringRes
+import com.nylio.sendcam.R
 import com.nylio.sendcam.data.Library
 import com.nylio.sendcam.data.cropCenterFor
 import com.nylio.sendcam.data.makeThumb
@@ -14,6 +16,7 @@ import com.nylio.sendcam.detect.PeopleFinder
 import com.nylio.sendcam.detect.Person
 import com.nylio.sendcam.detect.PoseFinder
 import com.nylio.sendcam.detect.Result
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,7 +24,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.io.File
 
 /** The clip that was just saved. */
 data class Saved(val clipId: Long, val isSend: Boolean, val rescued: Boolean = false)
@@ -36,7 +38,7 @@ data class RecordState(
     val rescuing: Boolean = false, // the last minutes are being saved
     val widest: Float = 1f, // smallest and largest zoom of this phone
     val closest: Float = 1f,
-    val error: String? = null,
+    @StringRes val error: Int? = null,
 )
 
 /** Connects camera, pose model, detector and library. Lives as long as the record screen. */
@@ -119,7 +121,7 @@ class RecordController(
             val takenAt = parts.firstOrNull()?.wallMs ?: System.currentTimeMillis()
             val rec = runCatching { rewind.saveTo(File(library.folder, "rescued_${System.currentTimeMillis()}.mp4"), parts) }.getOrNull()
             if (rec == null) {
-                _state.update { it.copy(rescuing = false, error = "The last minutes could not be saved. Check that your phone has free space.") }
+                _state.update { it.copy(rescuing = false, error = R.string.error_rescue) }
                 return@launch
             }
             val length = (rec.endUs - rec.startUs) / 1000
@@ -155,7 +157,7 @@ class RecordController(
             (finder ?: createFinder().also { finder = it }).find(picture, timeUs / 1000)
         } catch (e: Exception) {
             Log.e("RecordController", "pose", e)
-            _state.update { it.copy(error = "Climb detection stopped: ${e.message}") }
+            _state.update { it.copy(error = R.string.error_detection) }
             detector = null
             return
         }

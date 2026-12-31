@@ -1,6 +1,7 @@
 package com.nylio.sendcam.ui
 
 import android.content.Context
+import android.app.Activity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
@@ -29,13 +32,17 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.nylio.sendcam.R
 import com.nylio.sendcam.camera.Quality
 import com.nylio.sendcam.camera.Rewind
 import com.nylio.sendcam.camera.canFilm
@@ -57,12 +64,15 @@ fun SettingsScreen(library: Library, uhd: suspend (Context) -> Boolean = { withC
     var choosing by rememberSaveable { mutableStateOf<Copies?>(null) }
     val minutes by library.rewindMinutes.collectAsState()
     var choosingMinutes by rememberSaveable { mutableStateOf(false) }
+    val activity = context as? Activity
+    val language = remember { chosenLanguage(context) }
+    var choosingLanguage by rememberSaveable { mutableStateOf(false) }
     val waiting = sessions.orEmpty().sumOf { s -> s.clips.count { it.copyPending != NO_COPY } }
     var confirm by rememberSaveable { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().background(Wall).statusBarsPadding().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
-        IconButton(onBack, Modifier.padding(4.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-        Text("Settings", Modifier.padding(start = 20.dp, bottom = 12.dp), style = MaterialTheme.typography.headlineLarge)
+        IconButton(onBack, Modifier.padding(4.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
+        Text(stringResource(R.string.settings), Modifier.padding(start = 20.dp, bottom = 12.dp), style = MaterialTheme.typography.headlineLarge)
         Row(
             Modifier.fillMaxWidth()
                 .toggleable(deletes, role = Role.Switch) { on -> if (on && old > 0) confirm = true else library.setDeletesAttempts(on) }
@@ -70,8 +80,8 @@ fun SettingsScreen(library: Library, uhd: suspend (Context) -> Boolean = { withC
             Arrangement.spacedBy(16.dp), Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
-                Text("Delete attempts after 24 hours", style = MaterialTheme.typography.titleMedium)
-                Text("Saves space. Each session still shows how many attempts you made, and sends are never deleted.", color = Dust)
+                Text(stringResource(R.string.delete_after_24), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.delete_after_24_text), color = Dust)
             }
             Switch(
                 deletes, null,
@@ -82,80 +92,97 @@ fun SettingsScreen(library: Library, uhd: suspend (Context) -> Boolean = { withC
             )
         }
         Text(
-            if (albums.attempts == null) "Attempts are only stored inside SendCam, so a deleted one can't be recovered."
-            else "Copies of attempts in your gallery are not deleted, so they still take up space.",
+            stringResource(if (albums.attempts == null) R.string.only_inside else R.string.copies_not_deleted),
             Modifier.padding(horizontal = 20.dp), color = Dust,
         )
         Column(
-            Modifier.fillMaxWidth().padding(top = 14.dp).clickable(onClickLabel = "Choose") { choosingQuality = true }.padding(horizontal = 20.dp, vertical = 14.dp),
+            Modifier.fillMaxWidth().padding(top = 14.dp).clickable(onClickLabel = stringResource(R.string.choose)) { choosingQuality = true }.padding(horizontal = 20.dp, vertical = 14.dp),
             Arrangement.spacedBy(4.dp),
         ) {
-            Text("Video quality", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.video_quality), style = MaterialTheme.typography.titleMedium)
             Text(quality.title, color = Dust)
         }
         Column(
-            Modifier.fillMaxWidth().clickable(onClickLabel = "Choose") { choosingMinutes = true }.padding(horizontal = 20.dp, vertical = 14.dp),
+            Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.choose)) { choosingMinutes = true }.padding(horizontal = 20.dp, vertical = 14.dp),
             Arrangement.spacedBy(4.dp),
         ) {
-            Text("Missed climbs", style = MaterialTheme.typography.titleMedium)
-            Text("The camera keeps the ${lastMinutes(minutes)}, in case it misses a climb. Uses ${minutes * quality.mbPerMinute} MB while it is on.", color = Dust)
+            Text(stringResource(R.string.missed_climbs), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.missed_climbs_text, minutes, minutes * quality.mbPerMinute), color = Dust)
         }
-        Text("Gallery albums", Modifier.padding(start = 20.dp, top = 36.dp, bottom = 4.dp), style = MaterialTheme.typography.headlineSmall)
+        Text(stringResource(R.string.gallery_albums), Modifier.padding(start = 20.dp, top = 36.dp, bottom = 4.dp), style = MaterialTheme.typography.headlineSmall)
         Text(
-            "New climbs are also copied to your gallery, where Google Photos or Drive can back them up. Choose an album for each kind, or turn copying off.",
+            stringResource(R.string.gallery_text),
             Modifier.padding(horizontal = 20.dp), color = Dust,
         )
         Copies.entries.forEach { kind ->
             Column(
-                Modifier.fillMaxWidth().clickable(onClickLabel = "Choose album") { choosing = kind }.padding(horizontal = 20.dp, vertical = 14.dp),
+                Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.choose_album)) { choosing = kind }.padding(horizontal = 20.dp, vertical = 14.dp),
                 Arrangement.spacedBy(4.dp),
             ) {
-                Text(kind.title, style = MaterialTheme.typography.titleMedium)
-                Text(kind.album(albums)?.let(::albumName) ?: "Not copied", color = Dust)
+                Text(stringResource(kind.title), style = MaterialTheme.typography.titleMedium)
+                Text(kind.album(albums)?.let(::albumName) ?: stringResource(R.string.not_copied), color = Dust)
             }
         }
         if (albums.sends != null || albums.attempts != null) Text(
-            "Copies are made when you stop filming, trimmed and in full 9:16. Each copy takes up extra space." +
-                if (waiting > 0) " ${count(waiting, "clip")} waiting." else "",
+            stringResource(R.string.copies_when) +
+                if (waiting > 0) " " + stringResource(R.string.clips_waiting, waiting) else "",
             Modifier.padding(horizontal = 20.dp), color = Dust,
         )
+        Column(
+            Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 24.dp).clickable(onClickLabel = stringResource(R.string.choose)) { choosingLanguage = true }
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            Arrangement.spacedBy(4.dp),
+        ) {
+            Text(stringResource(R.string.language), style = MaterialTheme.typography.titleMedium)
+            Text(LANGUAGES.find { it.first == language }?.second ?: stringResource(R.string.phone_language), color = Dust)
+        }
     }
+    if (choosingLanguage) AlertDialog(
+        { choosingLanguage = false },
+        title = { Text(stringResource(R.string.language)) },
+        text = {
+            LazyColumn {
+                item { Choice(stringResource(R.string.phone_language), language == null) { choosingLanguage = false; activity?.let { chooseLanguage(it, null) } } }
+                items(LANGUAGES) { (tag, name) -> Choice(name, tag == language) { choosingLanguage = false; activity?.let { chooseLanguage(it, tag) } } }
+            }
+        },
+        confirmButton = { TextButton({ choosingLanguage = false }) { Text(stringResource(R.string.cancel), color = Chalk) } },
+    )
     if (choosingQuality) AlertDialog(
         { choosingQuality = false },
-        title = { Text("Video quality") },
+        title = { Text(stringResource(R.string.video_quality)) },
         text = {
             Column {
                 Quality.entries.filter { it == Quality.FullHd || has4k == true || it == quality }.forEach {
-                    Choice("${it.title}, about ${it.bitRate / 1_000_000 * 60 / 8 / 10 * 10} MB a minute", it == quality) { library.setQuality(it); choosingQuality = false }
+                    Choice(stringResource(R.string.quality_line, it.title, it.bitRate / 1_000_000 * 60 / 8 / 10 * 10), it == quality) { library.setQuality(it); choosingQuality = false }
                 }
                 Text(
-                    if (has4k == false) "This phone can't film in 4K with SendCam."
-                    else "4K takes three times the space and more battery. Instagram shows posts in Full HD either way.",
+                    stringResource(if (has4k == false) R.string.no_4k else R.string.about_4k),
                     Modifier.padding(top = 8.dp),
                 )
             }
         },
-        confirmButton = { TextButton({ choosingQuality = false }) { Text("Cancel", color = Chalk) } },
+        confirmButton = { TextButton({ choosingQuality = false }) { Text(stringResource(R.string.cancel), color = Chalk) } },
     )
     if (choosingMinutes) AlertDialog(
         { choosingMinutes = false },
-        title = { Text("Missed climbs") },
+        title = { Text(stringResource(R.string.missed_climbs)) },
         text = {
             Column {
-                Text("How much can be saved with \"Missed a climb?\"", Modifier.padding(bottom = 8.dp))
+                Text(stringResource(R.string.missed_climbs_choose), Modifier.padding(bottom = 8.dp))
                 Rewind.MINUTES.forEach { n ->
-                    Choice("${count(n, "minute")}, ${n * quality.mbPerMinute} MB", n == minutes) { library.setRewindMinutes(n); choosingMinutes = false }
+                    Choice(stringResource(R.string.minutes_line, n, n * quality.mbPerMinute), n == minutes) { library.setRewindMinutes(n); choosingMinutes = false }
                 }
             }
         },
-        confirmButton = { TextButton({ choosingMinutes = false }) { Text("Cancel", color = Chalk) } },
+        confirmButton = { TextButton({ choosingMinutes = false }) { Text(stringResource(R.string.cancel), color = Chalk) } },
     )
     choosing?.let { kind -> AlbumDialog(kind, kind.album(albums), { choosing = null }) { library.setAlbums(kind.with(albums, it)); choosing = null } }
     if (confirm) AlertDialog(
         { confirm = false },
-        title = { Text("Delete ${count(old, "attempt")} now?") },
-        text = { Text("${if (old == 1) "It is" else "They are"} older than 24 hours. If one was a send, move it to your sends first.") },
-        confirmButton = { TextButton({ confirm = false; library.setDeletesAttempts(true) }) { Text("Delete") } },
-        dismissButton = { TextButton({ confirm = false }) { Text("Keep", color = Chalk) } },
+        title = { Text(pluralStringResource(R.plurals.delete_attempts_title, old, old)) },
+        text = { Text(stringResource(R.string.delete_attempts_text)) },
+        confirmButton = { TextButton({ confirm = false; library.setDeletesAttempts(true) }) { Text(stringResource(R.string.delete)) } },
+        dismissButton = { TextButton({ confirm = false }) { Text(stringResource(R.string.keep), color = Chalk) } },
     )
 }

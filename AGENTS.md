@@ -19,3 +19,5 @@ Personal project (not ST work). Android only, no iPhone. See `README.md` for the
 - `ReplayTest` runs real recordings on the phone (`tools/push_replay.sh` first) and writes the poses it found. The phone finds slightly other poses than the PC, so check detector changes with `evaluate.py phone` too.
 - `AutoFilmTest` films a scripted climber with the real camera.
 - `MediaTest` (import and export) and `RecorderTest` (real camera) also run on the phone. `MediaTest` needs an original phone video in `files/media/original.mp4`.
+- No text in the code: every text is in `res/values/strings.xml` and in all 14 `values-*` folders (`values-pt` is Brazilian, `values-in` Indonesian, `values-b+zh+Hant` Traditional Chinese). A new language also goes in `LANGUAGES` (`Language.kt`) and `res/xml/locales.xml`. Don't name a text like one of Compose's own (`selected`): it replaces it.
+- `LanguagesTest` compares the files. `LanguageScreensTest` draws the main screens in every language on a 360 dp phone and fails if a text is cut, a word is split or a button needs two lines: then shorten the text.

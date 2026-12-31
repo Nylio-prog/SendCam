@@ -25,7 +25,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.nylio.sendcam.R
 import com.nylio.sendcam.data.Clip
 import com.nylio.sendcam.data.Library
 import com.nylio.sendcam.data.saveForInstagram
@@ -62,20 +65,20 @@ fun SaveSheet(clips: List<Clip>, onClose: () -> Unit) {
     ModalBottomSheet(onClose, containerColor = Panel) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 20.dp).navigationBarsPadding(), Arrangement.spacedBy(14.dp)) {
             if (done < work.size) {
-                Text("Saving ${done + 1} of ${work.size}", style = MaterialTheme.typography.headlineSmall)
+                Text(stringResource(R.string.saving_n, done + 1, work.size), style = MaterialTheme.typography.headlineSmall)
                 LinearProgressIndicator({ done.toFloat() / work.size }, Modifier.fillMaxWidth(), color = Tape, trackColor = Seam)
-                Text("Each climb is trimmed and cropped to 4:5. Keep the app open.", color = Dust)
+                Text(stringResource(R.string.saving_text), color = Dust)
             } else {
                 if (saved.isNotEmpty()) {
-                    Text("${count(saved.size, "climb")} saved", style = MaterialTheme.typography.headlineSmall)
-                    Text("Look for the SendCam album when you pick videos for your post.", color = Dust)
+                    Text(pluralStringResource(R.plurals.climbs_saved, saved.size, saved.size), style = MaterialTheme.typography.headlineSmall)
+                    Text(stringResource(R.string.saved_text, albumName(Library.get(context).albums.value.instagram)), color = Dust)
                 }
-                if (failed > 0) Text("${count(failed, "climb")} could not be saved. Check that your phone has free space, then try again.")
+                if (failed > 0) Text(stringResource(R.string.not_saved, failed))
                 if (saved.isNotEmpty()) {
                     context.packageManager.getLaunchIntentForPackage(INSTAGRAM)?.let { open ->
-                        MainButton("Open Instagram", Modifier.fillMaxWidth()) { context.startActivity(open); onClose() }
+                        MainButton(stringResource(R.string.open_instagram), Modifier.fillMaxWidth()) { context.startActivity(open); onClose() }
                     }
-                    QuietButton("Share another way", Modifier.fillMaxWidth()) { share(context, saved) }
+                    QuietButton(stringResource(R.string.share_other), Modifier.fillMaxWidth()) { share(context, saved) }
                 }
             }
         }

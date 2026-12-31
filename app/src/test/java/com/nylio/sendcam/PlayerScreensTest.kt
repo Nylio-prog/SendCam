@@ -193,11 +193,11 @@ class PlayerScreensTest {
     @Test fun minutesCanBeChosen() {
         val library = Library(app)
         show { SettingsScreen(library) {} }
-        rule.onNodeWithText("The camera keeps the last 2 minutes", substring = true).assertExists()
+        rule.onNodeWithText("The camera keeps the last 2 min", substring = true).assertExists()
         rule.onNodeWithText("Missed climbs").performClick()
-        rule.onNodeWithText("2 minutes, 256 MB").assertIsSelected()
-        rule.onNodeWithText("5 minutes, 640 MB").performClick()
-        rule.onNodeWithText("The camera keeps the last 5 minutes", substring = true).assertExists()
+        rule.onNodeWithText("2 min, 256 MB").assertIsSelected()
+        rule.onNodeWithText("5 min, 640 MB").performClick()
+        rule.onNodeWithText("The camera keeps the last 5 min", substring = true).assertExists()
         assertEquals("after a restart", 5, restarted().rewindMinutes.value)
     }
 

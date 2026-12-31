@@ -11,18 +11,18 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.nylio.sendcam.R
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-
-private val thisYear = DateTimeFormatter.ofPattern("EEEE d MMMM", Locale.ENGLISH)
-private val otherYear = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", Locale.ENGLISH)
 
 /** "Wednesday 30 December", with the year when it isn't this one. */
-fun dayName(day: LocalDate): String = day.format(if (day.year == LocalDate.now().year) thisYear else otherYear)
+@Composable
+fun dayName(day: LocalDate): String = title(textLocale(), day.format(
+    if (day.year == LocalDate.now().year) dateFormat(textLocale(), "EEEEdMMMM", "EEEE d MMMM") else dateFormat(textLocale(), "EEEEdMMMMy", "EEEE d MMMM yyyy"),
+))
 
 // The picker counts in UTC days, whatever the time zone of the phone.
 private fun LocalDate.toPicker() = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
@@ -42,8 +42,8 @@ fun DayPicker(day: LocalDate, onClose: () -> Unit, onPick: (LocalDate) -> Unit) 
     DatePickerDialog(
         onClose, colors = colors,
         confirmButton = {
-            TextButton({ state.selectedDateMillis?.let { onPick(fromPicker(it)) } }, enabled = state.selectedDateMillis != null) { Text("Set day") }
+            TextButton({ state.selectedDateMillis?.let { onPick(fromPicker(it)) } }, enabled = state.selectedDateMillis != null) { Text(stringResource(R.string.set_day)) }
         },
-        dismissButton = { TextButton(onClose) { Text("Cancel", color = Chalk) } },
-    ) { DatePicker(state, title = { Text("Day of the session", Modifier.padding(start = 24.dp, top = 20.dp)) }, showModeToggle = false, colors = colors) }
+        dismissButton = { TextButton(onClose) { Text(stringResource(R.string.cancel), color = Chalk) } },
+    ) { DatePicker(state, title = { Text(stringResource(R.string.day_of_session), Modifier.padding(start = 24.dp, top = 20.dp)) }, showModeToggle = false, colors = colors) }
 }

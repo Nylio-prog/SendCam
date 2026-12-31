@@ -43,7 +43,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.nylio.sendcam.R
 import com.nylio.sendcam.data.Library
 import com.nylio.sendcam.data.Session
 import com.nylio.sendcam.data.VideoInfo
@@ -52,14 +55,10 @@ import com.nylio.sendcam.data.importVideo
 import com.nylio.sendcam.data.moveDays
 import com.nylio.sendcam.data.readVideo
 import com.nylio.sendcam.data.sessionFor
-import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
-
-private val dateTime = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.ENGLISH)
+import kotlinx.coroutines.launch
 
 /** takenAt: when it was filmed, corrected by the user or not. session: null for a new session on that day. */
 private data class Entry(val video: VideoInfo, val takenAt: Long, val session: Long?, val isSend: Boolean)
@@ -90,7 +89,7 @@ fun ImportScreen(uris: List<Uri>, sessions: List<Session>, library: Library, onD
         val videos = uris.mapNotNull { readVideo(context, it) }.sortedBy { it.takenAt }
         entries += videos.map { Entry(it, it.takenAt, sessionFor(it.takenAt, sessions)?.id, false) }
         val unreadable = uris.size - videos.size
-        if (unreadable > 0) problem = "${count(unreadable, "video")} could not be read."
+        if (unreadable > 0) problem = context.getString(R.string.unreadable, unreadable)
         reading = false
     }
 
@@ -99,7 +98,7 @@ fun ImportScreen(uris: List<Uri>, sessions: List<Session>, library: Library, onD
         var last: Long? = null
         val failed = mutableListOf<Entry>()
         entries.toList().forEachIndexed { i, e ->
-            working = "Importing ${i + 1} of ${entries.size}"
+            working = context.getString(R.string.importing, i + 1, entries.size)
             val id = e.session ?: created.getOrPut(dateOf(e.takenAt)) { library.newSession(e.takenAt) }
             try {
                 importVideo(context, e.video.copy(takenAt = e.takenAt), id, e.isSend)
@@ -113,13 +112,13 @@ fun ImportScreen(uris: List<Uri>, sessions: List<Session>, library: Library, onD
         if (failed.isEmpty()) return@launch onDone(last)
         entries.clear() // only the failed ones stay, so trying again doesn't copy the others twice
         entries += failed
-        problem = "${count(failed.size, "video")} could not be copied. Check that your phone has free space."
+        problem = context.getString(R.string.not_imported, failed.size)
     }
 
     Column(Modifier.fillMaxSize().background(Wall).statusBarsPadding()) {
-        IconButton({ onDone(null) }, Modifier.padding(4.dp)) { Icon(Icons.Filled.Close, "Cancel import") }
-        Text("Import ${count(uris.size, "video")}", Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.headlineLarge)
-        Text("Sorted by the day they were filmed. Wrong day? Change it here.", Modifier.padding(horizontal = 20.dp, vertical = 6.dp), color = Dust)
+        IconButton({ onDone(null) }, Modifier.padding(4.dp)) { Icon(Icons.Filled.Close, stringResource(R.string.cancel_import)) }
+        Text(pluralStringResource(R.plurals.import_n, uris.size, uris.size), Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.headlineLarge)
+        Text(stringResource(R.string.sorted_by_day), Modifier.padding(horizontal = 20.dp, vertical = 6.dp), color = Dust)
         problem?.let { Text(it, Modifier.padding(horizontal = 20.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.error) }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             val groups = entries.indices.groupBy { groupOf(entries[it]) }.toSortedMap(compareBy({ it.day }, { it.session ?: Long.MAX_VALUE }))
@@ -128,16 +127,16 @@ fun ImportScreen(uris: List<Uri>, sessions: List<Session>, library: Library, onD
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(dayName(group.day), style = MaterialTheme.typography.headlineSmall)
-                            Text((if (group.session == null) "New session" else "Added to your session") + ", ${count(videos.size, "video")}", color = Dust)
+                            Text(stringResource(if (group.session == null) R.string.new_session else R.string.added_to_session) + " · " + pluralStringResource(R.plurals.n_videos, videos.size, videos.size), color = Dust)
                         }
-                        TextButton({ dating = videos }, enabled = working == null) { Text("Change day") }
+                        TextButton({ dating = videos }, enabled = working == null) { Text(stringResource(R.string.change_day)) }
                     }
                 }
                 items(videos, key = { "${entries[it].video.uri} $it" }) { i -> VideoRow(entries[i], working == null, { choosing = i }) { entries[i] = entries[i].copy(isSend = it) } }
             }
         }
         MainButton(
-            working ?: if (reading) "Reading dates" else "Import",
+            working ?: if (reading) stringResource(R.string.reading_dates) else stringResource(R.string.import_button),
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
             enabled = !reading && working == null && entries.isNotEmpty(),
         ) { problem = null; run() }
@@ -147,8 +146,8 @@ fun ImportScreen(uris: List<Uri>, sessions: List<Session>, library: Library, onD
         SessionPicker(
             sessions, { choosing = null },
             listOf(
-                "Another day" to { choosing = null; dating = listOf(i) },
-                "New session, ${dayName(dateOf(filmed))}" to { entries[i] = entries[i].copy(takenAt = filmed, session = null); choosing = null },
+                stringResource(R.string.another_day) to { choosing = null; dating = listOf(i) },
+                (stringResource(R.string.new_session) + " · " + dayName(dateOf(filmed))) to { entries[i] = entries[i].copy(takenAt = filmed, session = null); choosing = null },
             ),
         ) { id ->
             val from = groupOf(entries[i]).day
@@ -168,31 +167,33 @@ private fun VideoRow(e: Entry, enabled: Boolean, onMove: () -> Unit, onSend: (Bo
     }
     Column(Modifier.weight(1f)) {
         Text(
-            if (e.video.dateKnown) "Filmed " + Instant.ofEpochMilli(e.video.takenAt).atZone(ZoneId.systemDefault()).format(dateTime) else "No date in this video. Check the day above.",
+            if (e.video.dateKnown) stringResource(
+                R.string.filmed_on, Instant.ofEpochMilli(e.video.takenAt).atZone(ZoneId.systemDefault()).format(dateFormat(textLocale(), "yMMMdHm", "d MMM yyyy, HH:mm")),
+            ) else stringResource(R.string.no_date),
             color = Dust, style = MaterialTheme.typography.bodyMedium,
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(e.isSend, { onSend(true) }, { Text("Send") }, enabled = enabled)
-            FilterChip(!e.isSend, { onSend(false) }, { Text("Attempt") }, enabled = enabled)
+            FilterChip(e.isSend, { onSend(true) }, { Text(stringResource(R.string.send)) }, enabled = enabled)
+            FilterChip(!e.isSend, { onSend(false) }, { Text(stringResource(R.string.attempt)) }, enabled = enabled)
         }
-        TextButton(onMove, enabled = enabled, contentPadding = PaddingValues(0.dp)) { Text("Move to another session", color = Chalk) }
+        TextButton(onMove, enabled = enabled, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.move_to_session), color = Chalk) }
     }
 }
 
 @Composable
 fun SessionPicker(sessions: List<Session>, onClose: () -> Unit, others: List<Pair<String, () -> Unit>> = emptyList(), onPick: (Long) -> Unit) = AlertDialog(
-    onClose, title = { Text("Choose a session") },
+    onClose, title = { Text(stringResource(R.string.choose_session)) },
     text = {
         LazyColumn {
             items(others) { (label, action) -> Text(label, Modifier.fillMaxWidth().clickable(onClick = action).padding(vertical = 14.dp), color = Chalk) }
-            if (sessions.isEmpty() && others.isEmpty()) item { Text("There is no other session yet.") }
+            if (sessions.isEmpty() && others.isEmpty()) item { Text(stringResource(R.string.no_other_session)) }
             items(sessions) {
                 Text(
-                    "${dayName(it.date)}, ${count(it.clips.size, "clip")}",
+                    dayName(it.date) + " · " + pluralStringResource(R.plurals.n_clips, it.clips.size, it.clips.size),
                     Modifier.fillMaxWidth().clickable { onPick(it.id) }.padding(vertical = 14.dp), color = Chalk,
                 )
             }
         }
     },
-    confirmButton = { TextButton(onClose) { Text("Cancel") } },
+    confirmButton = { TextButton(onClose) { Text(stringResource(R.string.cancel)) } },
 )

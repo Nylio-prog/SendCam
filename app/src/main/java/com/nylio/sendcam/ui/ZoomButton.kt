@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -37,6 +38,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import com.nylio.sendcam.R
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.ln
@@ -57,8 +59,9 @@ fun zoomAt(part: Float, widest: Float, closest: Float): Float {
 
 fun zoomPart(zoom: Float, widest: Float, closest: Float) = (ln(zoom / widest) / ln(closest / widest)).coerceIn(0f, 1f)
 
+@Composable
 private fun zoomName(zoom: Float, widest: Float) =
-    if (zoom < .95f && zoom < widest * 1.02f) "Wide" else "%.1f×".format(Locale.ENGLISH, zoom).replace(".0×", "×")
+    if (zoom < .95f && zoom < widest * 1.02f) stringResource(R.string.wide) else "%.1f×".format(Locale.ENGLISH, zoom).replace(".0×", "×")
 
 /** Tap for wide or 1×. Hold and slide sideways for anything in between and closer. */
 @Composable
@@ -69,11 +72,14 @@ fun ZoomButton(zoom: Float, widest: Float, closest: Float, onZoom: (Float) -> Un
     val buzz = LocalHapticFeedback.current
     fun toggle() = now.let { (z, wide) -> set(if (abs(z - 1f) < .02f) wide else 1f) }
 
+    val name = zoomName(zoom, widest)
+    val label = stringResource(R.string.zoom)
+    val switch = stringResource(R.string.zoom_switch)
     Box(modifier.fillMaxWidth().height(68.dp), Alignment.Center) {
         if (sliding) {
             Scale(zoom, widest, closest)
             Text(
-                zoomName(zoom, widest), // above the finger
+                name, // above the finger
                 Modifier.offset(y = (-64).dp).background(Wall.copy(.8f), CircleShape).padding(horizontal = 18.dp, vertical = 6.dp),
                 color = Chalk, style = MaterialTheme.typography.headlineSmall,
             )
@@ -81,10 +87,10 @@ fun ZoomButton(zoom: Float, widest: Float, closest: Float, onZoom: (Float) -> Un
         Box(
             Modifier.size(104.dp, 64.dp).alpha(if (sliding) 0f else 1f).background(Wall.copy(.8f), CircleShape)
                 .clearAndSetSemantics {
-                    contentDescription = "Zoom"
-                    stateDescription = zoomName(zoom, widest)
+                    contentDescription = label
+                    stateDescription = name
                     role = Role.Button
-                    onClick("Switch between wide and 1×") { toggle(); true }
+                    onClick(switch) { toggle(); true }
                     progressBarRangeInfo = ProgressBarRangeInfo(zoomPart(zoom, widest, closest), 0f..1f)
                     setProgress { onZoom(zoomAt(it, widest, closest)); true }
                 }
@@ -135,7 +141,7 @@ fun ZoomButton(zoom: Float, widest: Float, closest: Float, onZoom: (Float) -> Un
                     }
                 },
             Alignment.Center,
-        ) { Text(zoomName(zoom, widest), color = Chalk, style = MaterialTheme.typography.headlineSmall) }
+        ) { Text(name, color = Chalk, style = MaterialTheme.typography.headlineSmall) }
     }
 }
 

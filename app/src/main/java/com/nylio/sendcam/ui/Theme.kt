@@ -53,17 +53,23 @@ private val Regular = face(420)
 private fun style(family: FontFamily, weight: Int, size: Int, line: Int) =
     TextStyle(fontFamily = family, fontWeight = FontWeight(weight), fontSize = size.sp, lineHeight = line.sp)
 
-private val type = Typography(
+private fun type(bold: FontFamily, medium: FontFamily, regular: FontFamily) = Typography(
     displayLarge = style(Narrow, 800, 64, 60),
-    headlineLarge = style(Bold, 700, 34, 38),
-    headlineSmall = style(Bold, 700, 24, 28),
-    titleMedium = style(Medium, 600, 17, 22),
-    bodyLarge = style(Regular, 420, 16, 23),
-    bodyMedium = style(Regular, 420, 15, 21),
-    labelLarge = style(Medium, 600, 16, 20),
-    labelMedium = style(Medium, 600, 13, 16),
-    labelSmall = style(Medium, 600, 12, 15),
+    headlineLarge = style(bold, 700, 34, 38),
+    headlineSmall = style(bold, 700, 24, 28),
+    titleMedium = style(medium, 600, 17, 22),
+    bodyLarge = style(regular, 420, 16, 23),
+    bodyMedium = style(regular, 420, 15, 21),
+    labelLarge = style(medium, 600, 16, 20),
+    labelMedium = style(medium, 600, 13, 16),
+    labelSmall = style(medium, 600, 12, 15),
 )
+
+private val ours = type(Bold, Medium, Regular)
+
+/** Bricolage has no letters for these languages. Mixed with the phone's font, the weights are off. */
+private val phones = type(FontFamily.Default, FontFamily.Default, FontFamily.Default)
+private val OTHER_LETTERS = setOf("ru", "ko", "ja", "zh")
 
 @Composable
 fun SendCamTheme(content: @Composable () -> Unit) = MaterialTheme(
@@ -74,7 +80,7 @@ fun SendCamTheme(content: @Composable () -> Unit) = MaterialTheme(
         surfaceVariant = Panel, surfaceContainer = Panel, surfaceContainerHigh = Panel, surfaceContainerLow = Panel,
         surfaceContainerHighest = Seam, outline = Seam, outlineVariant = Seam, error = Color(0xFFFFB4A2), onError = Wall,
     ),
-    typography = type,
+    typography = if (textLocale().language in OTHER_LETTERS) phones else ours,
     content = content,
 )
 

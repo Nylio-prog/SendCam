@@ -55,10 +55,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.nylio.sendcam.R
 import com.nylio.sendcam.data.Clip
 import com.nylio.sendcam.data.Library
 import com.nylio.sendcam.data.Session
@@ -66,7 +69,8 @@ import kotlinx.coroutines.launch
 
 fun seconds(ms: Long) = "%d:%02d".format((ms + 500) / 60_000, (ms + 500) / 1000 % 60)
 
-fun hoursLeft(ms: Long) = if (ms < HOUR) "Under 1 h left" else "${ms / HOUR} h left"
+@Composable
+fun hoursLeft(ms: Long) = if (ms < HOUR) stringResource(R.string.under_an_hour) else stringResource(R.string.hours_left, (ms / HOUR).toInt())
 
 private const val HOUR = 3_600_000L
 
@@ -91,34 +95,34 @@ fun SessionScreen(
     Column(Modifier.fillMaxSize().background(Wall).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             if (picked.isEmpty()) {
-                IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
                 Spacer(Modifier.weight(1f))
                 Box {
-                    IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
+                    IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more)) }
                     DropdownMenu(menu, { menu = false }) {
-                        DropdownMenuItem({ Text("Import videos") }, { menu = false; pick() })
-                        DropdownMenuItem({ Text("Delete session") }, { menu = false; confirm = "session" })
+                        DropdownMenuItem({ Text(stringResource(R.string.import_videos)) }, { menu = false; pick() })
+                        DropdownMenuItem({ Text(stringResource(R.string.delete_session)) }, { menu = false; confirm = "session" })
                     }
                 }
             } else {
-                IconButton({ picked = emptySet() }) { Icon(Icons.Filled.Close, "Clear selection") }
-                Text("${picked.size} selected", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                IconButton({ picked = emptySet() }) { Icon(Icons.Filled.Close, stringResource(R.string.clear_selection)) }
+                Text(stringResource(R.string.n_selected, picked.size), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 TextButton({ library.setSend(picked, !onSends); picked = emptySet() }) {
-                    Text(if (onSends) "Move to attempts" else "Move to sends")
+                    Text(stringResource(if (onSends) R.string.move_to_attempts else R.string.move_to_sends))
                 }
-                TextButton({ confirm = "clips" }) { Text("Delete", color = Dust) }
+                TextButton({ confirm = "clips" }) { Text(stringResource(R.string.delete), color = Dust) }
             }
         }
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(dayName(session.date), Modifier.weight(1f), style = MaterialTheme.typography.headlineLarge)
-            IconButton({ changingDay = true }) { Icon(Icons.Filled.Edit, "Change day", tint = Dust) }
+            IconButton({ changingDay = true }) { Icon(Icons.Filled.Edit, stringResource(R.string.change_day), tint = Dust) }
         }
         Spacer(Modifier.height(12.dp))
         TabRow(
             pager.currentPage, containerColor = Wall, contentColor = Chalk,
             indicator = { TabRowDefaults.SecondaryIndicator(Modifier.tabIndicatorOffset(it[pager.currentPage]), 3.dp, if (onSends) Tape else Chalk) },
         ) {
-            listOf("Sends" to session.sends.size, "Attempts" to session.attemptCount).forEachIndexed { i, (name, n) ->
+            listOf(stringResource(R.string.sends) to session.sends.size, stringResource(R.string.attempts) to session.attemptCount).forEachIndexed { i, (name, n) ->
                 Tab(pager.currentPage == i, { picked = emptySet(); scope.launch { pager.animateScrollToPage(i) } }, unselectedContentColor = Dust) {
                     Text("$name  $n", Modifier.padding(vertical = 14.dp), style = MaterialTheme.typography.titleMedium)
                 }
@@ -129,9 +133,9 @@ fun SessionScreen(
             if (clips.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
                     Text(
-                        if (page == 0) "No sends yet. Climbs where both hands reach the top of the picture land here."
-                        else if (session.deletedAttempts > 0) "${count(session.deletedAttempts, "attempt")}. The videos were deleted after 24 hours."
-                        else "No attempts yet. Falls and climbs the app wasn't sure about land here. Hold one down to move it to your sends.",
+                        if (page == 0) stringResource(R.string.no_sends)
+                        else if (session.deletedAttempts > 0) stringResource(R.string.all_deleted, session.deletedAttempts)
+                        else stringResource(R.string.no_attempts),
                         color = Dust, style = MaterialTheme.typography.bodyLarge,
                     )
                 }
@@ -140,33 +144,34 @@ fun SessionScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 if (page == 1 && (deletes || session.deletedAttempts > 0)) item(span = { GridItemSpan(maxLineSpan) }) {
-                    val gone = if (session.deletedAttempts > 0) "${count(session.deletedAttempts, "older video")} deleted. " else ""
+                    val gone = if (session.deletedAttempts > 0) stringResource(R.string.older_deleted, session.deletedAttempts) + " " else ""
                     Text(
-                        gone + if (deletes) "Attempts are deleted after 24 hours. If one was a send, hold it down and move it to your sends." else "",
+                        gone + if (deletes) stringResource(R.string.attempts_note) else "",
                         Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp), color = Dust, style = MaterialTheme.typography.bodyMedium,
                     )
                 }
                 items(clips, key = { it.id }) { clip ->
                     val on = clip.id in picked
+                    val description = stringResource(R.string.clip_description, stringResource(if (clip.isSend) R.string.send else R.string.attempt), (clip.lengthMs / 1000).toInt())
                     Box(
                         Modifier.aspectRatio(9f / 16f)
                             .combinedClickable(
                                 onClick = { if (picked.isEmpty()) onClip(clip.id) else picked = if (on) picked - clip.id else picked + clip.id },
-                                onLongClick = { picked = picked + clip.id }, onLongClickLabel = "Select",
+                                onLongClick = { picked = picked + clip.id }, onLongClickLabel = stringResource(R.string.select),
                             )
                             .semantics {
                                 selected = on
-                                contentDescription = (if (clip.isSend) "Send" else "Attempt") + ", ${clip.lengthMs / 1000} seconds"
+                                contentDescription = description
                             },
                     ) {
                         Thumb(clip, Modifier.fillMaxSize().then(if (on) Modifier.border(3.dp, Chalk, RoundedCornerShape(10.dp)) else Modifier), corner = 10)
                         Label(seconds(clip.lengthMs), Modifier.align(Alignment.BottomEnd))
                         Column(Modifier.align(Alignment.TopStart)) {
                             if (deletes && !clip.isSend) Label(hoursLeft(clip.timeLeft()), Modifier)
-                            if (clip.unsure) Label("Check trim", Modifier)
+                            if (clip.unsure) Label(stringResource(R.string.check_trim), Modifier)
                         }
                         if (clip.savedUri != null) Icon(
-                            Icons.Filled.Check, "Saved to gallery",
+                            Icons.Filled.Check, stringResource(R.string.saved_to_gallery),
                             Modifier.align(Alignment.BottomStart).padding(6.dp).background(Color.Black.copy(.6f), RoundedCornerShape(5.dp)).padding(2.dp),
                         )
                     }
@@ -179,9 +184,9 @@ fun SessionScreen(
         ) {
             val toSave = pickedClips.ifEmpty { if (onSends) session.sends else emptyList() }
             if (toSave.isNotEmpty()) {
-                QuietButton(if (picked.isEmpty()) "Save for Instagram" else "Save ${toSave.size}", Modifier.weight(1f)) { saving = toSave }
+                QuietButton(if (picked.isEmpty()) stringResource(R.string.save_for_instagram) else stringResource(R.string.save_n, toSave.size), Modifier.weight(1f)) { saving = toSave }
             }
-            MainButton("Film", if (toSave.isEmpty()) Modifier.weight(1f) else Modifier, onClick = onRecord)
+            MainButton(stringResource(R.string.film), if (toSave.isEmpty()) Modifier.weight(1f) else Modifier, onClick = onRecord)
         }
     }
 
@@ -191,15 +196,15 @@ fun SessionScreen(
         val all = what == "session"
         AlertDialog(
             { confirm = null },
-            title = { Text(if (all) "Delete this session?" else "Delete ${count(picked.size, "clip")}?") },
-            text = { Text((if (all) "Its ${count(session.clips.size, "clip")} will be gone from the app. " else "") + "Copies in your gallery stay there.") },
+            title = { Text(if (all) stringResource(R.string.delete_session_title) else pluralStringResource(R.plurals.delete_clips_title, picked.size, picked.size)) },
+            text = { Text((if (all) stringResource(R.string.delete_session_text) + " " else "") + stringResource(R.string.copies_stay)) },
             confirmButton = {
                 TextButton({
                     confirm = null
                     if (all) { library.deleteSession(session); onBack() } else { library.deleteClips(pickedClips); picked = emptySet() }
-                }) { Text("Delete") }
+                }) { Text(stringResource(R.string.delete)) }
             },
-            dismissButton = { TextButton({ confirm = null }) { Text("Keep", color = Chalk) } },
+            dismissButton = { TextButton({ confirm = null }) { Text(stringResource(R.string.keep), color = Chalk) } },
         )
     }
 }

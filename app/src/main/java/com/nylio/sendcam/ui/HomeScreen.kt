@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -42,9 +41,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.nylio.sendcam.R
 import com.nylio.sendcam.data.Clip
@@ -53,12 +54,6 @@ import com.nylio.sendcam.data.loadThumb
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
-import java.util.Locale
-
-private val monthFormat = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)
-private val weekday = DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)
-
-fun count(n: Int, one: String) = if (n == 1) "1 $one" else "$n ${one}s"
 
 @Composable
 fun rememberVideoPicker(onPicked: (List<Uri>) -> Unit): () -> Unit {
@@ -75,9 +70,9 @@ fun HomeScreen(
     val pick = rememberVideoPicker(onImport)
     Column(Modifier.fillMaxSize().background(Wall).statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Sessions", Modifier.weight(1f), style = MaterialTheme.typography.headlineLarge)
-            TextButton(onClick = pick) { Text("Import videos", color = Dust) }
-            IconButton(onSettings) { Icon(Icons.Filled.Settings, "Settings", tint = Dust) }
+            Text(stringResource(R.string.sessions), Modifier.weight(1f), style = MaterialTheme.typography.headlineLarge)
+            TextButton(onClick = pick) { Text(stringResource(R.string.import_videos), color = Dust) }
+            IconButton(onSettings) { Icon(Icons.Filled.Settings, stringResource(R.string.settings), tint = Dust) }
         }
         Box(Modifier.weight(1f)) {
             when {
@@ -85,10 +80,10 @@ fun HomeScreen(
                 sessions.isEmpty() -> Column(Modifier.align(Alignment.Center).padding(32.dp)) {
                     Image(painterResource(R.drawable.ic_logo), null, Modifier.size(112.dp).clip(RoundedCornerShape(30.dp)).background(Tape).scale(1.5f)) // icons have a wide margin
                     Spacer(Modifier.height(16.dp))
-                    Text("No sessions yet", style = MaterialTheme.typography.headlineSmall)
+                    Text(stringResource(R.string.no_sessions), style = MaterialTheme.typography.headlineSmall)
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "Start one at the gym: prop up your phone and climb. Every try is filmed for you.",
+                        stringResource(R.string.no_sessions_text),
                         color = Dust, style = MaterialTheme.typography.bodyLarge,
                     )
                 }
@@ -96,7 +91,7 @@ fun HomeScreen(
                     sessions.groupBy { YearMonth.from(it.date) }.forEach { (month, list) ->
                         item(key = "$month") {
                             Text(
-                                month.format(monthFormat), Modifier.padding(start = 20.dp, top = 24.dp, bottom = 4.dp),
+                                title(textLocale(), month.format(dateFormat(textLocale(), "yMMMM", "MMMM yyyy"))), Modifier.padding(start = 20.dp, top = 24.dp, bottom = 4.dp),
                                 color = Dust, style = MaterialTheme.typography.titleMedium,
                             )
                         }
@@ -111,10 +106,10 @@ fun HomeScreen(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (current != null) {
-                QuietButton("New session", onClick = onNew)
-                MainButton("Continue today", Modifier.weight(1f)) { onContinue(current.id) }
+                QuietButton(stringResource(R.string.new_session), onClick = onNew)
+                MainButton(stringResource(R.string.continue_today), Modifier.weight(1f)) { onContinue(current.id) }
             } else {
-                MainButton("New session", Modifier.weight(1f), onClick = onNew)
+                MainButton(stringResource(R.string.new_session), Modifier.weight(1f), onClick = onNew)
             }
         }
     }
@@ -123,16 +118,16 @@ fun HomeScreen(
 @Composable
 private fun SessionRow(session: Session, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClickLabel = "Open session", onClick = onClick).padding(start = 20.dp, top = 14.dp, bottom = 14.dp),
+        Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.open_session), onClick = onClick).padding(start = 20.dp, top = 14.dp, bottom = 14.dp),
     ) {
         Column(Modifier.width(74.dp)) {
             Text("${session.date.dayOfMonth}", style = MaterialTheme.typography.displayLarge)
-            Text(session.date.format(weekday), color = Dust, style = MaterialTheme.typography.titleMedium)
+            Text(session.date.format(DateTimeFormatter.ofPattern("EEE", textLocale())), color = Dust, style = MaterialTheme.typography.titleMedium)
         }
         Column(Modifier.weight(1f)) {
             val strip = (session.sends + session.attempts).take(5)
             if (strip.isEmpty()) {
-                Box(Modifier.height(116.dp), Alignment.CenterStart) { Text(if (session.isEmpty) "Nothing filmed yet" else "Videos deleted", color = Dust) }
+                Box(Modifier.height(116.dp), Alignment.CenterStart) { Text(if (session.isEmpty) stringResource(R.string.nothing_filmed) else stringResource(R.string.videos_deleted), color = Dust) }
             } else {
                 Row(Modifier.height(116.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     strip.forEach { Thumb(it, Modifier.width(65.dp).height(116.dp), dim = !it.isSend) }
@@ -141,12 +136,13 @@ private fun SessionRow(session: Session, onClick: () -> Unit) {
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    count(session.sends.size, "send"), color = if (session.sends.isEmpty()) Dust else Tape,
+                    pluralStringResource(R.plurals.n_sends, session.sends.size, session.sends.size), color = if (session.sends.isEmpty()) Dust else Tape,
                     style = MaterialTheme.typography.titleMedium,
                 )
                 if (session.attemptCount > 0) {
                     Spacer(Modifier.width(16.dp))
-                    ChalkTally(session.attemptCount, Modifier.semantics { contentDescription = count(session.attemptCount, "attempt") }, max = 20)
+                    val attempts = pluralStringResource(R.plurals.n_attempts, session.attemptCount, session.attemptCount)
+                    ChalkTally(session.attemptCount, Modifier.semantics { contentDescription = attempts }, max = 20)
                     Text("${session.attemptCount}", color = Dust, style = MaterialTheme.typography.titleMedium)
                 }
             }

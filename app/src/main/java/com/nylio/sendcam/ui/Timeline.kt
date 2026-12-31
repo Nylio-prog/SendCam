@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
@@ -61,14 +62,15 @@ fun PlayerButtons(
     speed: Float, onSpeed: () -> Unit, muted: Boolean, onMute: () -> Unit,
 ) = Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
     IconButton(onPlay) {
-        if (playing) Icon(painterResource(R.drawable.ic_pause), "Pause") else Icon(Icons.Filled.PlayArrow, "Play")
+        if (playing) Icon(painterResource(R.drawable.ic_pause), stringResource(R.string.pause)) else Icon(Icons.Filled.PlayArrow, stringResource(R.string.play))
     }
     Time(position, durationMs, Modifier.weight(1f))
-    TextButton(onSpeed, Modifier.semantics { stateDescription = "Speed" }, contentPadding = PaddingValues(horizontal = 8.dp)) {
+    val speedName = stringResource(R.string.speed)
+    TextButton(onSpeed, Modifier.semantics { stateDescription = speedName }, contentPadding = PaddingValues(horizontal = 8.dp)) {
         Text(if (speed % 1f == 0f) "${speed.toInt()}×" else "$speed×", color = Chalk)
     }
     IconButton(onMute) {
-        Icon(painterResource(if (muted) R.drawable.ic_sound_off else R.drawable.ic_sound_on), if (muted) "Turn sound on" else "Turn sound off")
+        Icon(painterResource(if (muted) R.drawable.ic_sound_off else R.drawable.ic_sound_on), stringResource(if (muted) R.string.sound_on else R.string.sound_off))
     }
 }
 
@@ -96,16 +98,19 @@ fun Timeline(
     val trimEnd by rememberUpdatedState(onTrimEnd)
     val images = remember(pictures) { pictures.map { it.asImageBitmap() } }
     val shortest = minOf(SHORTEST_CLIP, whole)
+    val name = stringResource(R.string.timeline)
+    val startHere = stringResource(R.string.start_here)
+    val endHere = stringResource(R.string.end_here)
 
     Canvas(
         modifier.fillMaxWidth().height(64.dp).systemGestureExclusion() // else a handle at the edge would go back
             .semantics {
-                contentDescription = "Timeline"
+                contentDescription = name
                 progressBarRangeInfo = ProgressBarRangeInfo(position().coerceIn(0f, whole), 0f..whole)
                 setProgress { onSeek(it.coerceIn(0f, whole)); onSeekEnd(); true }
                 customActions = listOf(
-                    CustomAccessibilityAction("Start the clip here") { onTrim(position().coerceIn(0f, to - shortest), to, true); onTrimEnd(true); true },
-                    CustomAccessibilityAction("End the clip here") { onTrim(from, position().coerceIn(from + shortest, whole), false); onTrimEnd(false); true },
+                    CustomAccessibilityAction(startHere) { onTrim(position().coerceIn(0f, to - shortest), to, true); onTrimEnd(true); true },
+                    CustomAccessibilityAction(endHere) { onTrim(from, position().coerceIn(from + shortest, whole), false); onTrimEnd(false); true },
                 )
             }
             .pointerInput(Unit) {

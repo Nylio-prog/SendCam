@@ -14,6 +14,7 @@ An Android app that films your boulder attempts by itself. Prop up the phone and
 - **Gallery albums.** Every climb filmed is also copied to the album *SendCam*, trimmed and in full 9:16, so that it can be backed up. Sends and attempts can each go to another album, or not be copied. The copy follows when a clip is trimmed again or moved. Copies are made while the camera is off.
 - **Safe to leave.** When another app is opened, the clip being filmed is saved and the camera is freed. It continues when you come back.
 - **Instagram.** Films in 9:16 (Full HD, or 4K if chosen in the settings), shows the 4:5 area, and saves trimmed 4:5 copies to the album *SendCam*, or another one.
+- **15 languages.** English, French, Korean, Japanese, Spanish, German, Italian, Brazilian Portuguese, Simplified and Traditional Chinese, Russian, Polish, Dutch, Turkish and Indonesian. The app follows the phone, or the language chosen in the settings. The translations have not been checked by native speakers yet: corrections are welcome in `app/src/main/res/values-*/strings.xml`.
 - **Import** videos: they go to the session of the day they were filmed. The day can be changed, before the import and later.
 
 Everything runs on the phone. Nothing is uploaded, clips are kept in the app's own storage, and Google Photos and Drive only see the copies in the gallery.

@@ -50,6 +50,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -64,8 +65,8 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.SeekParameters
 import androidx.media3.ui.PlayerView
 import com.nylio.sendcam.R
-import com.nylio.sendcam.data.Clip
 import com.nylio.sendcam.data.CROP_HEIGHT
+import com.nylio.sendcam.data.Clip
 import com.nylio.sendcam.data.Library
 import com.nylio.sendcam.data.Session
 import com.nylio.sendcam.data.frames
@@ -145,14 +146,14 @@ fun ClipScreen(clip: Clip, sessions: List<Session>, library: Library, onBack: ()
 
     Column(Modifier.fillMaxSize().background(Wall).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-            Text(if (clip.isSend) "Send" else "Attempt", color = if (clip.isSend) Tape else Chalk, style = MaterialTheme.typography.titleMedium)
+            IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
+            Text(if (clip.isSend) stringResource(R.string.send) else stringResource(R.string.attempt), color = if (clip.isSend) Tape else Chalk, style = MaterialTheme.typography.titleMedium)
             Spacer(Modifier.weight(1f))
             Box {
-                IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, "More") }
+                IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more)) }
                 DropdownMenu(menu, { menu = false }) {
-                    DropdownMenuItem({ Text("Move to another session") }, { menu = false; moving = true })
-                    DropdownMenuItem({ Text("Delete clip") }, { menu = false; deleting = true })
+                    DropdownMenuItem({ Text(stringResource(R.string.move_to_session)) }, { menu = false; moving = true })
+                    DropdownMenuItem({ Text(stringResource(R.string.delete_clip)) }, { menu = false; deleting = true })
                 }
             }
         }
@@ -162,17 +163,18 @@ fun ClipScreen(clip: Clip, sessions: List<Session>, library: Library, onBack: ()
                     { (LayoutInflater.from(it).inflate(R.layout.player, null) as PlayerView).apply { this.player = player } },
                     Modifier.fillMaxSize(), update = { it.player = player },
                 )
+                val hint = stringResource(R.string.video_hint)
                 val cropped = aspect < 4f / 5f
                 val part = if (cropped) aspect / (4f / 5f) else 1f
                 Canvas(
                     Modifier.fillMaxSize()
-                        .clickable(onClickLabel = if (playing) "Pause" else "Play") { if (playing) player.pause() else player.play() }
+                        .clickable(onClickLabel = if (playing) stringResource(R.string.pause) else stringResource(R.string.play)) { if (playing) player.pause() else player.play() }
                         .pointerInput(clip.id, cropped) {
                             if (cropped) detectVerticalDragGestures(onDragEnd = ::keep) { _, dy ->
                                 center = (center + dy / size.height).coerceIn(part / 2, 1 - part / 2)
                             }
                         }
-                        .semantics { contentDescription = "Video. Drag up or down to move the 4:5 crop." },
+                        .semantics { contentDescription = hint },
                 ) {
                     if (cropped) {
                         val top = (center - part / 2) * size.height
@@ -204,9 +206,9 @@ fun ClipScreen(clip: Clip, sessions: List<Session>, library: Library, onBack: ()
                 modifier = Modifier.padding(vertical = 6.dp),
             )
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Clip ${precise((to - from).toLong())}" + if (clip.muted) ", no sound" else "", Modifier.weight(1f), color = Dust)
+                Text(stringResource(if (clip.muted) R.string.clip_length_muted else R.string.clip_length, precise((to - from).toLong())), Modifier.weight(1f), color = Dust)
                 // The shown part begins at a key picture, so a moment before it can be left over
-                if (cutting) Text("Deleting the rest", color = Dust)
+                if (cutting) Text(stringResource(R.string.deleting_rest), color = Dust)
                 else if (clip.durationMs - (to - from) > 800) TextButton(
                     {
                         player.pause()
@@ -218,22 +220,22 @@ fun ClipScreen(clip: Clip, sessions: List<Session>, library: Library, onBack: ()
                         }
                     },
                     colors = ButtonDefaults.textButtonColors(containerColor = Panel, contentColor = Chalk),
-                ) { Text("Delete the rest") }
+                ) { Text(stringResource(R.string.delete_rest)) }
             }
-            if (cutFailed) Text("The rest could not be deleted. The clip is unchanged.")
-            if (clip.unsure) Text("Check where this clip starts and ends.", color = Dust)
+            if (cutFailed) Text(stringResource(R.string.rest_not_deleted))
+            if (clip.unsure) Text(stringResource(R.string.check_ends), color = Dust)
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(10.dp)) {
-            QuietButton(if (clip.isSend) "Move to attempts" else "Move to sends", Modifier.weight(1f)) { library.setSend(listOf(clip.id), !clip.isSend) }
-            MainButton("Save", Modifier) { player.pause(); saving = true }
+            QuietButton(if (clip.isSend) stringResource(R.string.move_to_attempts) else stringResource(R.string.move_to_sends), Modifier.weight(1f)) { library.setSend(listOf(clip.id), !clip.isSend) }
+            MainButton(stringResource(R.string.save), Modifier) { player.pause(); saving = true }
         }
     }
     if (saving) SaveSheet(listOf(clip)) { saving = false }
     if (deleting) AlertDialog(
-        { deleting = false }, title = { Text("Delete this clip?") },
-        text = { Text("A copy in your gallery stays there.") },
-        confirmButton = { TextButton({ deleting = false; onBack(); library.deleteClips(listOf(clip)) }) { Text("Delete") } },
-        dismissButton = { TextButton({ deleting = false }) { Text("Keep", color = Chalk) } },
+        { deleting = false }, title = { Text(stringResource(R.string.delete_clip_title)) },
+        text = { Text(stringResource(R.string.copies_stay)) },
+        confirmButton = { TextButton({ deleting = false; onBack(); library.deleteClips(listOf(clip)) }) { Text(stringResource(R.string.delete)) } },
+        dismissButton = { TextButton({ deleting = false }) { Text(stringResource(R.string.keep), color = Chalk) } },
     )
     if (moving) SessionPicker(sessions.filter { it.id != clip.sessionId }, { moving = false }) { library.move(listOf(clip.id), it); moving = false; onBack() }
 }

@@ -83,7 +83,7 @@ class FilmingScreenTest {
         rule.onNodeWithText("It was a send").performClick()
         assertEquals(true, corrected)
         rule.onNodeWithText("Missed a climb?").performClick()
-        rule.onNodeWithText("Save the last 2 minutes?").assertExists()
+        rule.onNodeWithText("Save the last 2 min?").assertExists()
         rule.onNodeWithText("It was an attempt").performClick()
         rule.waitForIdle()
         assertEquals(false, rescued)

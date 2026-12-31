@@ -13,17 +13,17 @@ import com.nylio.sendcam.camera.Recorded
 import com.nylio.sendcam.camera.Recorder
 import com.nylio.sendcam.camera.canFilm
 import com.nylio.sendcam.camera.saveTo
+import java.io.File
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.File
-import java.util.Collections
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
-import kotlin.math.abs
 
 /** With the phone's real camera: a clip must contain the seconds before it was asked for. Camera access must be allowed. */
 @RunWith(AndroidJUnit4::class)
@@ -43,7 +43,7 @@ class RecorderTest {
         // Android only gives the camera to an app that is on screen.
         val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         val lateBy = Collections.synchronizedList(mutableListOf<Double>())
-        var error: String? = null
+        var error: Int? = null
         val recorder = Recorder(context, { _, timeUs -> lateBy += System.nanoTime() / 1e9 - timeUs / 1e6 }, quality = quality) { error = it }
         val texture = SurfaceTexture(0).apply { setDefaultBufferSize(1920, 1080); detachFromGLContext() }
         val file = File(context.cacheDir, "recorder_test.mp4")

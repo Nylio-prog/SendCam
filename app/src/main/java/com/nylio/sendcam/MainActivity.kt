@@ -1,5 +1,6 @@
 package com.nylio.sendcam
 
+import android.content.Context
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -29,6 +30,7 @@ import com.nylio.sendcam.ui.RecordScreen
 import com.nylio.sendcam.ui.SendCamTheme
 import com.nylio.sendcam.ui.SessionScreen
 import com.nylio.sendcam.ui.SettingsScreen
+import com.nylio.sendcam.ui.inChosenLanguage
 import java.time.LocalDate
 
 class MainActivity : ComponentActivity() {
@@ -38,6 +40,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
         setContent { SendCamTheme { Surface { App() } } }
     }
+
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(inChosenLanguage(base))
 
     override fun onStart() {
         super.onStart()

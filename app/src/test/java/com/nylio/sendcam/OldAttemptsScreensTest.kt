@@ -121,10 +121,10 @@ class OldAttemptsScreensTest {
             }
         }
         rule.onNodeWithText("Attempts  9").assertExists()
-        rule.onNode(hasText("7 older videos deleted.", substring = true)).assertExists()
+        rule.onNode(hasText("Older videos deleted: 7.", substring = true)).assertExists()
         picture("session_mixed")
         shown = 1
-        rule.onNodeWithText("7 attempts. The videos were deleted after 24 hours.").assertExists()
+        rule.onNodeWithText("Attempts: 7. The videos were deleted after 24 hours.").assertExists()
         picture("session_empty")
         shown = 2
         rule.onNodeWithText("Videos deleted").assertExists()
