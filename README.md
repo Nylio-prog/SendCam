@@ -5,12 +5,12 @@ An Android app that films your boulder attempts by itself. Prop up the phone and
 ## What it does
 
 - **Films by itself**, with nothing to set up. Clips are trimmed to 1.5 seconds before the climb, a few seconds after the top of a send, and 1.5 seconds after a fall. The file keeps up to 6 seconds before the climb, so the trim can be corrected.
-- **Nothing is lost if the app misses a climb.** The last 2 minutes are always kept. *Missed a climb?* saves them as a send or an attempt, to be trimmed by hand. This also works for a while after the phone was locked or another app was opened.
+- **Nothing is lost if the app misses a climb.** The last 2 minutes are always kept. *Missed a climb?* freezes them and saves them as a send or an attempt, to be trimmed by hand. This also works for a while after the phone was locked or another app was opened.
 - **Zoom with chalky hands:** tap one big button for wide or 1×, hold it and slide sideways for anything up to 3×.
 - **Guesses sends:** both hands near the top of the picture. After each climb, one tap corrects a wrong guess.
 - **Sessions by date**, each with a tab for sends and one for attempts. Clips can be moved, trimmed again or deleted.
 - **Saves space, if you want.** Everything is kept by default. A setting deletes the videos of attempts after 24 hours; the session keeps their number, and sends are never deleted. Copies in the gallery stay.
-- **Player:** drag along a strip of pictures to move the time, drag its ends to trim. Slow motion, and sound on or off for playing and saving.
+- **Player:** drag along a strip of pictures to move the time, drag its ends to trim. *Delete the rest* makes the trim final and frees the space. Slow motion, and sound on or off for playing and saving.
 - **Gallery albums.** Every climb filmed is also copied to the album *SendCam*, trimmed and in full 9:16, so that it can be backed up. Sends and attempts can each go to another album, or not be copied. The copy follows when a clip is trimmed again or moved. Copies are made while the camera is off.
 - **Safe to leave.** When another app is opened, the clip being filmed is saved and the camera is freed. It continues when you come back.
 - **Instagram.** Films in 9:16, shows the 4:5 area, and saves trimmed 4:5 copies to the album *SendCam*, or another one.

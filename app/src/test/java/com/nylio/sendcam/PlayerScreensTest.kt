@@ -149,6 +149,7 @@ class PlayerScreensTest {
         rule.mainClock.advanceTimeBy(500)
         rule.onNodeWithContentDescription("Pause").assertExists()
         rule.onNodeWithText("Clip 0:12.0").assertExists()
+        rule.onNodeWithText("Delete the rest").assertExists()
         picture("player")
         rule.onNodeWithText("1×").performClick()
         rule.mainClock.advanceTimeBy(100)

@@ -24,6 +24,8 @@ class Rewind(private val file: File, private val capacity: Long) : AutoCloseable
     private var head = 0L
     private var shift: Long? = null // from the camera's clock to timeUs
     private var broken = false
+    private var held = false
+    private var waitForKey = true
 
     var videoFormat: MediaFormat? = null
         private set
@@ -32,8 +34,19 @@ class Rewind(private val file: File, private val capacity: Long) : AutoCloseable
 
     /** The camera starts again. */
     @Synchronized fun resume(now: Long = System.currentTimeMillis()) {
-        shift = null
+        restart()
         if (parts.isNotEmpty() && now - parts.last().wallMs > TOO_OLD_MS) clear()
+    }
+
+    /** While held nothing is added, so that the last minutes stay those before this moment. Clips are filmed all the same. */
+    @Synchronized fun hold(on: Boolean) {
+        held = on
+        if (!on) restart()
+    }
+
+    private fun restart() {
+        shift = null
+        waitForKey = true // the pictures up to the next key picture build on ones that are missing
     }
 
     /** Pictures of another encoder setup can't go into the same video. */
@@ -44,7 +57,9 @@ class Rewind(private val file: File, private val capacity: Long) : AutoCloseable
 
     /** Never throws: this must not disturb the filming. */
     @Synchronized fun add(data: ByteArray, timeUs: Long, key: Boolean, video: Boolean, wallMs: Long = System.currentTimeMillis()) {
-        if (broken || data.size > capacity) return
+        if (broken || held || data.size > capacity) return
+        if (waitForKey && !(video && key)) return
+        waitForKey = false
         try {
             if (head + data.size > capacity) {
                 while (parts.isNotEmpty() && parts.first().at >= head) parts.removeFirst().gone = true
@@ -83,7 +98,7 @@ class Rewind(private val file: File, private val capacity: Long) : AutoCloseable
         parts.forEach { it.gone = true }
         parts.clear()
         head = 0
-        shift = null
+        restart()
     }
 
     @Synchronized override fun close() {

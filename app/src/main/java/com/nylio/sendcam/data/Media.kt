@@ -4,7 +4,11 @@ import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.media.MediaCodec
+import android.media.MediaExtractor
+import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
+import android.media.MediaMuxer
 import android.net.Uri
 import android.provider.MediaStore
 import android.util.LruCache
@@ -29,6 +33,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.nio.ByteBuffer
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -151,6 +156,57 @@ private suspend fun export(context: Context, clip: Clip, effects: List<Effect>, 
         return withContext(NonCancellable + Dispatchers.IO) { addToGallery(context, clip, out, album, name).also { done(it) } }
     } finally {
         out.delete()
+    }
+}
+
+/** A shorter file. The chosen part begins at startMs, as a video can only begin with a key picture just before it. */
+class Cut(val startMs: Long, val durationMs: Long)
+
+/** Copies one part of a video to a new file, without loss of quality. Throws if anything is wrong with the new file. */
+fun cutVideo(from: File, to: File, startMs: Long, endMs: Long): Cut {
+    val source = MediaExtractor()
+    var muxer: MediaMuxer? = null
+    val base: Long
+    try {
+        source.setDataSource(from.path)
+        val formats = (0 until source.trackCount).associateWith { source.getTrackFormat(it) }
+        fun track(kind: String) = formats.entries.firstOrNull { it.value.getString(MediaFormat.KEY_MIME)!!.startsWith(kind) }?.key
+        val video = track("video/")!!
+        source.selectTrack(video)
+        source.seekTo(startMs * 1000, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+        base = source.sampleTime
+        check(base in 0..startMs * 1000) { "no key picture before $startMs ms, but at $base us" }
+        val tracks = listOfNotNull(video, track("audio/"))
+        muxer = MediaMuxer(to.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        muxer.setOrientationHint(formats[video]!!.getInteger(MediaFormat.KEY_ROTATION, 0))
+        val out = tracks.associateWith { muxer.addTrack(formats[it]!!) }
+        muxer.start()
+        tracks.drop(1).forEach(source::selectTrack)
+        source.seekTo(base, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+        var data = ByteBuffer.allocate(4 * 1024 * 1024)
+        val info = MediaCodec.BufferInfo()
+        while (source.sampleTime.let { it >= 0 && it <= endMs * 1000 + 200_000 }) { // a little more: pictures can be stored out of order
+            if (source.sampleSize > data.capacity()) data = ByteBuffer.allocate(source.sampleSize.toInt())
+            val size = source.readSampleData(data, 0)
+            if (source.sampleTime >= base) {
+                val key = source.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0
+                info.set(0, size, source.sampleTime - base, if (key) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0)
+                muxer.writeSampleData(out[source.sampleTrackIndex]!!, data, info)
+            }
+            source.advance()
+        }
+        muxer.stop()
+    } finally {
+        source.release()
+        runCatching { muxer?.release() }
+    }
+    val start = startMs - base / 1000
+    return retriever { r ->
+        r.setDataSource(to.path)
+        val length = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toLong()
+        check(length >= start + (endMs - startMs) - 300) { "only $length ms were written" }
+        for (at in listOf(start, length - 300)) checkNotNull(r.getFrameAtTime(maxOf(0, at) * 1000)) { "no picture at $at ms" }
+        Cut(start, length)
     }
 }
 

@@ -6,6 +6,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.nylio.sendcam.data.Albums
 import com.nylio.sendcam.data.Library
+import com.nylio.sendcam.data.cutVideo
 import com.nylio.sendcam.data.dateOf
 import com.nylio.sendcam.data.importVideo
 import com.nylio.sendcam.data.readVideo
@@ -53,6 +54,29 @@ class MediaTest {
         } finally {
             context.contentResolver.delete(saved, null, null)
         }
+    }
+
+    @Test fun cutKeepsExactlyTheChosenPart() {
+        val source = File(context.filesDir, "media/original.mp4")
+        val out = File(context.cacheDir, "cut_test.mp4")
+        fun <T> look(file: File, what: MediaMetadataRetriever.() -> T) = MediaMetadataRetriever().run { setDataSource(file.path); what().also { release() } }
+        fun MediaMetadataRetriever.small(ms: Long) = getScaledFrameAtTime(ms * 1000, MediaMetadataRetriever.OPTION_CLOSEST, 64, 64)!!
+        try {
+            val t = System.currentTimeMillis()
+            val cut = cutVideo(source, out, 2300, 5100)
+            android.util.Log.i("MediaTest", "cut in ${System.currentTimeMillis() - t} ms, starts at ${cut.startMs}, ${cut.durationMs} ms, ${source.length()} -> ${out.length()} bytes")
+            assertTrue(cut.startMs in 0..1100 && cut.durationMs in 2700..4300)
+            for (key in listOf(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION, MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH, MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO)) {
+                assertEquals(look(source) { extractMetadata(key) }, look(out) { extractMetadata(key) })
+            }
+            for (ms in listOf(0L, 1400L, 2700L)) { // the same pictures at the same times
+                val a = look(source) { small(2300 + ms) }
+                val b = look(out) { small(cut.startMs + ms) }
+                var off = 0L
+                for (x in 0 until a.width) for (y in 0 until a.height) off += kotlin.math.abs(android.graphics.Color.green(a.getPixel(x, y)) - android.graphics.Color.green(b.getPixel(x, y)))
+                assertTrue("picture at $ms ms differs by ${off / (a.width * a.height)}", off / (a.width * a.height) < 4)
+            }
+        } finally { out.delete() }
     }
 
     @Test fun fullCopyWithoutSound() = runBlocking<Unit> {

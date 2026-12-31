@@ -81,6 +81,21 @@ class RewindTest {
         assertEquals("too old to be the climb just missed", 0, rewind.last().size)
     }
 
+    @Test fun freezesWhileTheUserDecides() {
+        val rewind = Rewind(file, 10_000_000)
+        rewind.film(0, 100)
+        rewind.hold(true)
+        val before = rewind.last().last().wallMs
+        rewind.film(100, 52) // the menu is open for 5 seconds
+        assertEquals("the footage ends when the button was pressed", before, rewind.last().last().wallMs)
+        rewind.hold(false)
+        rewind.film(152, 50)
+        val after = rewind.last().first { it.wallMs > before }
+        assertTrue("goes on with a key picture", after.key && after.video)
+        assertEquals(15_500L, after.wallMs)
+        assertTrue(rewind.last().filter { it.video }.zipWithNext().all { (a, b) -> b.timeUs - a.timeUs in 1..150_000 })
+    }
+
     @Test fun canBeReadWhileTheCameraGoesOn() {
         val rewind = Rewind(file, 100_000)
         rewind.film(0, 1000)

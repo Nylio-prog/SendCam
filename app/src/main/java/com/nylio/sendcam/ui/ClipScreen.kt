@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -39,6 +41,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,6 +70,7 @@ import com.nylio.sendcam.data.Library
 import com.nylio.sendcam.data.Session
 import com.nylio.sendcam.data.frames
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 
 
@@ -74,22 +78,25 @@ import kotlinx.coroutines.delay
 @Composable
 fun ClipScreen(clip: Clip, sessions: List<Session>, library: Library, onBack: () -> Unit) {
     val context = LocalContext.current
-    var from by remember(clip.id) { mutableFloatStateOf(clip.trimStartMs.toFloat()) }
-    var to by remember(clip.id) { mutableFloatStateOf(clip.trimEndMs.toFloat()) }
-    var center by remember(clip.id) { mutableFloatStateOf(clip.cropCenter) }
+    var from by remember(clip.file) { mutableFloatStateOf(clip.trimStartMs.toFloat()) }
+    var to by remember(clip.file) { mutableFloatStateOf(clip.trimEndMs.toFloat()) }
+    var center by remember(clip.file) { mutableFloatStateOf(clip.cropCenter) }
     var playing by remember { mutableStateOf(true) }
     var aspect by remember { mutableFloatStateOf(9f / 16f) }
-    var position by remember(clip.id) { mutableFloatStateOf(clip.trimStartMs.toFloat()) }
-    var target by remember(clip.id) { mutableStateOf<Float?>(null) } // where the finger wants to be
-    var resume by remember(clip.id) { mutableStateOf(false) } // it was playing before the finger came down
-    var speed by remember(clip.id) { mutableFloatStateOf(1f) }
-    val pictures by produceState(emptyList<Bitmap>(), clip.id) { runCatching { frames(clip, SLOTS).collect { value = value + it } } }
+    var position by remember(clip.file) { mutableFloatStateOf(clip.trimStartMs.toFloat()) }
+    var target by remember(clip.file) { mutableStateOf<Float?>(null) } // where the finger wants to be
+    var resume by remember(clip.file) { mutableStateOf(false) } // it was playing before the finger came down
+    var speed by remember(clip.file) { mutableFloatStateOf(1f) }
+    val pictures by produceState(emptyList<Bitmap>(), clip.file) { value = emptyList(); runCatching { frames(clip, SLOTS).collect { value = value + it } } }
     var menu by remember { mutableStateOf(false) }
     var moving by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
+    var cutting by remember { mutableStateOf(false) }
+    var cutFailed by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
-    val player = remember(clip.id) {
+    val player = remember(clip.file) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(MediaItem.fromUri(Uri.fromFile(clip.file)))
             setSeekParameters(SeekParameters.EXACT)
@@ -196,7 +203,24 @@ fun ClipScreen(clip: Clip, sessions: List<Session>, library: Library, onBack: ()
                 },
                 modifier = Modifier.padding(vertical = 6.dp),
             )
-            Text("Clip ${precise((to - from).toLong())}" + if (clip.muted) ". Saved without sound." else "", color = Dust)
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Clip ${precise((to - from).toLong())}" + if (clip.muted) ", no sound" else "", Modifier.weight(1f), color = Dust)
+                // The shown part begins at a key picture, so a moment before it can be left over
+                if (cutting) Text("Deleting the rest", color = Dust)
+                else if (clip.durationMs - (to - from) > 800) TextButton(
+                    {
+                        player.pause()
+                        cutting = true
+                        scope.launch {
+                            library.setCut(clip.id, from.toLong(), to.toLong(), center).join()
+                            cutFailed = !library.cut(clip.copy(trimStartMs = from.toLong(), trimEndMs = to.toLong()))
+                            cutting = false
+                        }
+                    },
+                    colors = ButtonDefaults.textButtonColors(containerColor = Panel, contentColor = Chalk),
+                ) { Text("Delete the rest") }
+            }
+            if (cutFailed) Text("The rest could not be deleted. The clip is unchanged.")
             if (clip.unsure) Text("Check where this clip starts and ends.", color = Dust)
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(10.dp)) {

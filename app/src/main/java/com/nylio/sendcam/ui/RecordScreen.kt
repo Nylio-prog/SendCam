@@ -148,7 +148,13 @@ private fun Camera(sessionId: Long, onTrim: (Long) -> Unit, onBack: () -> Unit) 
             onMissed = { missed = true }, onTrim = onTrim,
         )
     }
-    if (missed) MissedSheet(remember { controller.rewindMs() }, { missed = false }) { controller.rescue(it); missed = false }
+    if (missed) {
+        DisposableEffect(Unit) {
+            controller.holdRewind(true)
+            onDispose { controller.holdRewind(false) }
+        }
+        MissedSheet(remember { controller.rewindMs() }, { missed = false }) { controller.rescue(it); missed = false }
+    }
 }
 
 @Composable

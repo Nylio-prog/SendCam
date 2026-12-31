@@ -13,6 +13,7 @@ import android.provider.MediaStore
 import com.nylio.sendcam.data.Albums
 import com.nylio.sendcam.data.COPY
 import com.nylio.sendcam.data.Clip
+import com.nylio.sendcam.data.Cut
 import com.nylio.sendcam.data.GalleryCopyJob
 import com.nylio.sendcam.data.Library
 import com.nylio.sendcam.data.NO_COPY
@@ -208,6 +209,37 @@ class GalleryCopyTest {
         library.filming.value = false
         copyAll()
         assertEquals(1, albums.size)
+    }
+
+    @Test fun cutDeletesTheRestAndKeepsTheClip() {
+        val id = add("long", true)
+        File(library.folder, "long.jpg").writeText("picture")
+        copyAll()
+        val copy = clip(id).copyUri
+        runBlocking { library.setCut(id, 2000, 6000, .4f).join() }
+        copyAll()
+        assertTrue(runBlocking { library.cut(clip(id)) { _, to, start, end -> to.writeText("short"); Cut(300, end - start + 500) } })
+        clip(id).let {
+            assertEquals(300L to 4300L, it.trimStartMs to it.trimEndMs)
+            assertEquals(4500L, it.durationMs)
+            assertEquals("short", it.file.readText())
+            assertTrue(it.isSend && it.thumb.exists())
+            assertEquals("the copy shows the same part already", NO_COPY, it.copyPending)
+            assertFalse(copy == it.copyUri)
+        }
+        assertEquals("only the short file and its picture are left", 2, library.folder.list()!!.size)
+    }
+
+    @Test fun cutThatFailsOrComesTooLateChangesNothing() {
+        val id = add("long", true)
+        assertFalse(runBlocking { library.cut(clip(id)) { _, to, _, _ -> to.writeText("half"); throw IOException("full") } })
+        assertEquals(listOf("long.mp4"), library.folder.list()!!.toList())
+        val old = clip(id)
+        assertFalse(runBlocking { library.cut(old) { _, to, _, _ -> to.writeText("x"); runBlocking { library.setCut(id, 1000, 5000, .5f).join() }; Cut(0, 9000) } })
+        assertEquals("video", clip(id).file.readText())
+        assertEquals(1000L, clip(id).trimStartMs)
+        assertFalse(runBlocking { library.cut(clip(id)) { _, to, _, _ -> to.writeText("x"); runBlocking { library.deleteClips(listOf(clip(id))).join() }; Cut(0, 9000) } })
+        assertEquals(0, library.folder.list()!!.size)
     }
 
     @Test fun folders() {

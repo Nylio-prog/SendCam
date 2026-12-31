@@ -106,14 +106,18 @@ class RecordController(
     /** How much of the last minutes can be saved. Null if the phone is too full to keep them. */
     fun rewindMs(): Long? = recorder.rewind?.lengthMs()
 
+    /** Freezes the last minutes while the user decides. */
+    fun holdRewind(on: Boolean) { recorder.rewind?.hold(on) }
+
     /** Saves the last minutes, for a climb that was not filmed. Filming goes on meanwhile. */
     fun rescue(isSend: Boolean) {
         val rewind = recorder.rewind ?: return
         if (_state.value.rescuing) return
         _state.update { it.copy(rescuing = true) }
+        val parts = rewind.last() // now, before more is filmed
         background.launch {
-            val takenAt = rewind.last().firstOrNull()?.wallMs ?: System.currentTimeMillis()
-            val rec = runCatching { rewind.saveTo(File(library.folder, "rescued_${System.currentTimeMillis()}.mp4")) }.getOrNull()
+            val takenAt = parts.firstOrNull()?.wallMs ?: System.currentTimeMillis()
+            val rec = runCatching { rewind.saveTo(File(library.folder, "rescued_${System.currentTimeMillis()}.mp4"), parts) }.getOrNull()
             if (rec == null) {
                 _state.update { it.copy(rescuing = false, error = "The last minutes could not be saved. Check that your phone has free space.") }
                 return@launch

@@ -423,11 +423,11 @@ private class Writer(private val file: File, video: MediaFormat, audio: MediaFor
 }
 
 /** Writes the last minutes to a video file. Slow, and safe to run while the camera goes on. Null if there is nothing. */
-fun Rewind.saveTo(file: File): Recorded? {
+fun Rewind.saveTo(file: File, parts: List<Rewind.Part> = last()): Recorded? {
     val writer = Writer(file, videoFormat ?: return null, audioFormat, rotation)
     try {
         // The oldest parts may be overwritten just now. The writer then begins at the next picture that it can.
-        for (part in last()) read(part)?.let { writer.write(Sample(it, part.timeUs, part.key, part.video)) }
+        for (part in parts) read(part)?.let { writer.write(Sample(it, part.timeUs, part.key, part.video)) }
     } catch (e: Exception) {
         Log.e("Recorder", "rewind", e)
         writer.finish()

@@ -5,10 +5,12 @@ import android.content.Context
 import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -197,6 +199,31 @@ class Library internal constructor(context: Context) {
         reload()
         copyLater()
     }
+
+    /**
+     * Deletes what the trim leaves out, for good. Runs on when the screen is left. False if it did not work,
+     * and then the clip is as it was: the old file goes only after the new one was checked and is in use.
+     */
+    suspend fun cut(clip: Clip, cutter: (File, File, Long, Long) -> Cut = ::cutVideo): Boolean = scope.async(Dispatchers.IO) {
+        val new = File(folder, "cut_${System.nanoTime()}.mp4")
+        val thumb = File(folder, new.nameWithoutExtension + ".jpg")
+        val used = runCatching {
+            val cut = cutter(clip.file, new, clip.trimStartMs, clip.trimEndMs)
+            if (clip.thumb.exists()) clip.thumb.copyTo(thumb, true)
+            db.writableDatabase.update(
+                "clip",
+                ContentValues().apply {
+                    put("file", new.name); put("duration", cut.durationMs); put("unsure", false)
+                    put("trim_start", cut.startMs); put("trim_end", minOf(cut.startMs + clip.lengthMs, cut.durationMs))
+                },
+                "id=? AND file=? AND trim_start=? AND trim_end=?", // not if it was changed or deleted meanwhile
+                arrayOf("${clip.id}", clip.file.name, "${clip.trimStartMs}", "${clip.trimEndMs}"),
+            ) > 0
+        }.onFailure { Log.e("Library", "cut ${clip.id}", it) }.getOrDefault(false)
+        if (used) { clip.file.delete(); clip.thumb.delete() } else { new.delete(); thumb.delete() }
+        reload()
+        used
+    }.await()
 
     fun setMuted(id: Long, muted: Boolean) = scope.launch {
         db.writableDatabase.execSQL("UPDATE clip SET copy_pending = $REFRESH, muted=?, saved_uri=NULL WHERE id=?", arrayOf(if (muted) 1 else 0, id))
