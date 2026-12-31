@@ -40,15 +40,21 @@ class Config:
     on: float = 0.5  # for this long
     fallen: float = 0.5  # out of sight for this long: look for the climber on the ground
     lost: float = 8.0  # give up only after this long without seeing the climber
+    sunk: float = 0.3  # hips this many torsos lower than when standing: sits or lies on the mat
     # send: both hands near the top of the picture, because the whole route is framed
     top: float = 0.25
     hold: float = 0.7
+    leave: float = 0.35  # the higher hand is this many torsos below where it was at the top: let go
     # tracking
     gap: float = 0.35  # a contradiction shorter than this does not reset a timer
     jump: float = 0.25  # the climber cannot move further than this between two sightings
     away: float = 1.0  # out of sight this long while waiting: could be anyone, start over
     near: float = 0.08  # unless they are back this close to where they were, at the same size
     edge: float = 0.02  # people cut by the side of the picture are ignored
+    # looking closely: the model finds a small climber far more often in a part of the picture
+    around: float = 6.0  # torsos, the size of that part
+    least: float = 0.4  # but not less than this share of the height
+    follow: float = 1.0  # for this long after the climber was last found in the whole picture
 
 
 @dataclass
@@ -59,6 +65,7 @@ class Climb:
     top_at: float = None  # when both hands reached their highest point
     top_y: float = 1.0  # that point
     ground_y: float = 1.0
+    let_go: float = None  # when the climber left the top of a send, None if that was not seen
 
 
 class _Timer:
@@ -86,6 +93,7 @@ class _Body:
     torso: float
     foot: float  # the lower one
     hand: float  # the lower one
+    high: float  # the higher hand
     shoulder: float
 
     @property
@@ -102,7 +110,8 @@ class Detector:
     cfg: Config = field(default_factory=Config)
 
     def __post_init__(self):
-        self.hip, self.seen = None, -99.0
+        self.hip, self.torso, self.seen = None, 0.0, -99.0
+        self.whole = -99.0  # last time someone was found in the whole picture
         self._wait(None)
 
     def _wait(self, ground):
@@ -113,12 +122,27 @@ class Detector:
         self.low = None  # last time seen on the ground
         self.off = _Timer(c.gap, c.unseen)
 
+    def focus(self, t, found, width, height):
+        """Nobody was found in the whole picture: the square (x, y, side, side in pixels) in which to look again, or None.
+
+        Only for a moment: in a part of the picture without a climber, the model sees people in the holds.
+        """
+        if found:
+            self.whole = t
+            return None
+        if self.hip is None or t - self.whole > self.cfg.follow:
+            return None
+        side = int(min(max(self.cfg.around * self.torso, self.cfg.least) * height, width, height))
+        x = int(min(max(self.hip[0] * width - side / 2, 0), width - side))
+        y = int(min(max(self.hip[1] * height - side / 2, 0), height - side))
+        return x, y, side, side
+
     def _body(self, p):
         def mid(pair, k):
             return (p[pair[0]][k] + p[pair[1]][k]) / 2
         hip = (mid(HIPS, 0), mid(HIPS, 1))
         torso = hypot((hip[0] - mid(SHOULDERS, 0)) * self.cfg.aspect, hip[1] - mid(SHOULDERS, 1))
-        return _Body(hip, torso, max(p[i][1] for i in FEET), max(p[i][1] for i in WRISTS), mid(SHOULDERS, 1))
+        return _Body(hip, torso, max(p[i][1] for i in FEET), max(p[i][1] for i in WRISTS), min(p[i][1] for i in WRISTS), mid(SHOULDERS, 1))
 
     def _far(self, b):
         return hypot((b.hip[0] - self.hip[0]) * self.cfg.aspect, b.hip[1] - self.hip[1])
@@ -161,7 +185,7 @@ class Detector:
             b = self._nearest(bodies)
         if b is None:
             return None
-        self.hip, self.seen = b.hip, t
+        self.hip, self.torso, self.seen = b.hip, b.torso, t
         if self.ground and t - self.ground[3] > c.memory:
             self.ground = None
         if self.ground:
@@ -171,6 +195,7 @@ class Detector:
                 start = self.off.since if self.low is None else max(self.low, self.off.since - c.back)
                 self.climb = Climb(start, ground_y=foot)
                 self.still, self.climbed, self.reached, self.sent = [], 0, 0, False
+                self.past = []  # (time, body) since the start, to look back at the end
                 self.on, self.high, self.best = _Timer(c.gap), _Timer(c.gap), _Timer(c.gap)
                 return "start"
             if not lifted:
@@ -189,7 +214,8 @@ class Detector:
             b = max((b for b in bodies if b.foot > foot - c.land * torso), key=lambda b: b.torso, default=None)
         if b is None:
             return self._end(self.seen, "lost") if t - self.seen > c.lost else None
-        self.hip, self.seen = b.hip, t
+        self.hip, self.torso, self.seen = b.hip, b.torso, t
+        self.past.append((t, b))
         if b.leg < c.tuck or b.hip[1] < hip - c.up * torso:
             self.climbed += 1
         if b.hand < b.shoulder + 0.5 * b.torso:
@@ -213,8 +239,36 @@ class Detector:
         if self.reached < self.cfg.reached or (result == "lost" and self.climbed < self.cfg.tucked):
             self._wait(None if result == "lost" else (*self.ground[:3], t))
             return "cancel"
-        self.climb.end, self.climb.result = t, "send" if self.sent else result
+        self.climb.end, self.climb.result = self._landed(t), "send" if self.sent else result
+        if self.sent:
+            self.climb.let_go = self._let_go(result != "lost")
         return "end"
+
+    def _landed(self, end):
+        """The first moment on the mat, looking back from the end: a climber who rolls over has the feet in the air again."""
+        c, (foot, torso, hip) = self.cfg, self.ground[:3]
+        first = end
+        for t, b in reversed(self.past):
+            if t > end:
+                continue
+            if b.foot > foot - c.land * torso or b.hip[1] > hip + c.sunk * torso:
+                first = t
+            elif first - t > c.gap:
+                break
+        return first if first > self.climb.start + c.settle else end
+
+    def _let_go(self, landed):
+        """The last moment with a hand still at the top, or None if the climber was not seen leaving it."""
+        k, last = self.climb, None
+        if k.top_at is None:
+            return None
+        for t, b in self.past:
+            if k.top_at <= t <= k.end:
+                if b.high < k.top_y + self.cfg.leave * b.torso:
+                    last = t
+                elif last is not None and t - last > self.cfg.gap:
+                    return last
+        return last if landed else None  # a fast drop is often not seen, only the landing
 
     def stop(self):
         """The recording stops: a climb in progress ends when the climber was last seen."""

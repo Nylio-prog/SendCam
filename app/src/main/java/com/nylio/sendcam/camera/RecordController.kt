@@ -7,7 +7,9 @@ import android.view.Surface
 import androidx.annotation.StringRes
 import com.nylio.sendcam.R
 import com.nylio.sendcam.data.Library
+import com.nylio.sendcam.data.Look
 import com.nylio.sendcam.data.cropCenterFor
+import com.nylio.sendcam.data.decision
 import com.nylio.sendcam.data.makeThumb
 import com.nylio.sendcam.detect.Climb
 import com.nylio.sendcam.detect.ClimbDetector
@@ -16,6 +18,7 @@ import com.nylio.sendcam.detect.PeopleFinder
 import com.nylio.sendcam.detect.Person
 import com.nylio.sendcam.detect.PoseFinder
 import com.nylio.sendcam.detect.Result
+import com.nylio.sendcam.detect.look
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -57,6 +60,7 @@ class RecordController(
     private var finder: PeopleFinder? = null
     private var detector: ClimbDetector? = ClimbDetector()
     private var ending: Climb? = null // over, still filming the seconds after it
+    private val looks = ArrayDeque<Pair<Double, List<Person>>>() // what was found, for as long as the climb and the seconds before it
 
     fun start(surface: Surface, zoom: Float) {
         library.filming.value = true
@@ -154,7 +158,7 @@ class RecordController(
         val d = detector ?: return
         val t = timeUs / 1e6
         val people = try {
-            (finder ?: createFinder().also { finder = it }).find(picture, timeUs / 1000)
+            (finder ?: createFinder().also { finder = it }).look(picture, t, d)
         } catch (e: Exception) {
             Log.e("RecordController", "pose", e)
             _state.update { it.copy(error = R.string.error_detection) }
@@ -163,6 +167,9 @@ class RecordController(
         }
         _state.update { it.copy(people = people) }
         if (_state.value.byHand) return
+        looks += t to people
+        val since = (ending ?: d.climb)?.start ?: t
+        while (looks.first().first < since - KEPT_BEFORE || looks.size > MOST_LOOKS) looks.removeFirst()
 
         when (d.step(t, people)) {
             Event.START -> {
@@ -180,7 +187,7 @@ class RecordController(
         }
         _state.update { it.copy(ready = d.ready) }
         ending?.let {
-            if (t >= it.end + AFTER + 0.3) {
+            if (t >= maxOf(it.end + library.habits.after, library.habits.trim(it).second) + SPARE_AFTER) {
                 save(it)
                 ending = null
             }
@@ -196,33 +203,38 @@ class RecordController(
     /** climb is null when it was filmed by hand. */
     private fun save(climb: Climb?) {
         _state.update { it.copy(filming = false, byHand = false) }
+        val seen = looks.toList()
+        val trim = climb?.let(library.habits::trim)
         recorder.finishClip { rec ->
             if (rec == null) return@finishClip
             val length = (rec.endUs - rec.startUs) / 1000
             fun inFile(t: Double) = ((t * 1e6 - rec.startUs) / 1000).toLong().coerceIn(0, length)
             val send = climb?.result == Result.SEND
-            val from = climb?.let { inFile(it.start - BEFORE) } ?: 0
-            // A send is cut soon after the top, not when the climber is back on the ground
-            val to = climb?.let { inFile(if (send && !it.topAt.isNaN()) minOf(it.topAt + AFTER_TOP, it.end + AFTER) else it.end + AFTER) } ?: length
+            val from = trim?.let { inFile(it.first) } ?: 0
+            val to = maxOf(trim?.let { inFile(it.second) } ?: length, from + 500).coerceAtMost(length)
             val picture = climb?.let { inFile(if (it.topAt.isNaN()) it.end - 0.5 else minOf(it.topAt + 0.5, it.end)) } ?: (length / 2)
             val takenAt = System.currentTimeMillis() - (System.nanoTime() / 1000 - rec.startUs) / 1000
             background.launch {
                 runCatching { makeThumb(rec.file, picture) }
                 val id = library.addClip(
-                    sessionId, rec.file, takenAt, length, from, maxOf(to, from + 500).coerceAtMost(length),
+                    sessionId, rec.file, takenAt, length, from, to,
                     isSend = send, unsure = climb?.result == Result.LOST,
                     cropCenter = climb?.let { cropCenterFor(it.topY.toFloat(), it.groundY.toFloat()) } ?: 0.5f,
                 )
+                if (climb != null) {
+                    val begin = rec.startUs / 1e6
+                    library.remember(id, decision(climb, begin, from, to), seen.filter { it.first >= begin }.map { (t, people) -> Look(((t - begin) * 1000).toLong(), people) })
+                }
                 _state.update { it.copy(saved = Saved(id, send)) }
             }
         }
     }
 
     private companion object {
-        const val BEFORE = 1.5 // seconds shown before the climb
-        const val AFTER = 1.5 // seconds shown after the climber is back on the ground
-        const val AFTER_TOP = 4.0 // seconds shown after both hands arrive at the top
         const val SPARE_BEFORE = 6.0 // seconds kept in the file before it, in case the start was found late
+        const val SPARE_AFTER = 1.5 // seconds kept after what is shown
+        const val KEPT_BEFORE = 8.0 // seconds of movements kept before a climb
+        const val MOST_LOOKS = 9000 // 15 minutes
         /** Outlives the screen, so that the last clip is saved when the app is left. */
         val background = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }

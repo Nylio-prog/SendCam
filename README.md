@@ -4,7 +4,8 @@ An Android app that films your boulder attempts by itself. Prop up the phone and
 
 ## What it does
 
-- **Films by itself**, with nothing to set up. Clips are trimmed to 1.5 seconds before the climb, a few seconds after the top of a send, and 1.5 seconds after a fall. The file keeps up to 6 seconds before the climb, so the trim can be corrected.
+- **Films by itself**, with nothing to set up. Clips begin 1.5 seconds before the climb. A send ends 1 second after you let go of the top hold or start to climb down, an attempt 1.5 seconds after you land. The file keeps some spare seconds on both sides, so the trim can be corrected.
+- **Learns how you like your clips.** After five clips that you trimmed, or saved for Instagram as they were, new clips begin and end where you usually put the handles. Only the last 20 count.
 - **Nothing is lost if the app misses a climb.** The last 2 minutes are always kept (1 to 5 in the settings). *Missed a climb?* freezes them and saves them as a send or an attempt, to be trimmed by hand. This also works for a while after the phone was locked or another app was opened.
 - **Zoom with chalky hands:** tap one big button for wide or 1×, hold it and slide sideways for anything up to 3×.
 - **Guesses sends:** both hands near the top of the picture. After each climb, one tap corrects a wrong guess.
@@ -22,10 +23,11 @@ Everything runs on the phone. Nothing is uploaded, clips are kept in the app's o
 ## How it works
 
 1. The camera is encoded all the time, but only the last 11 seconds are kept in memory ([`Recorder.kt`](app/src/main/java/com/nylio/sendcam/camera/Recorder.kt)). The last 2 minutes go round in a temporary file of 128 MB per minute (384 MB in 4K) ([`Rewind.kt`](app/src/main/java/com/nylio/sendcam/camera/Rewind.kt)), which is deleted 10 minutes after the camera stops, or at the next start of the app.
-2. MediaPipe Pose finds shoulders, hands, hips and feet 10 times per second.
+2. MediaPipe Pose finds shoulders, hands, hips and feet 10 times per second. When it finds nobody, it looks again, closely, where you were a moment ago.
 3. **Ground:** before each climb you stand still on straight legs in front of the wall. That shows where the ground is ([`ClimbDetector.kt`](app/src/main/java/com/nylio/sendcam/detect/ClimbDetector.kt)).
-4. **Start:** the feet leave that level. **End:** they are back on it. If the hips never rose, or the hands never went up, it was only walking and the clip is dropped.
-5. **Send:** both hands in the top quarter of the picture for 0.7 s. This works because the whole route is framed. If the picture shows a lot of wall above the last hold, sends are saved as attempts.
+4. **Start:** the feet leave that level. **End:** they are back on it. Then the app looks back at the whole climb for the first moment on the mat, because somebody who rolls over has the feet in the air again. If the hips never rose, or the hands never went up, it was only walking and the clip is dropped.
+5. **Send:** both hands in the top quarter of the picture for 0.7 s. This works because the whole route is framed. If the picture shows a lot of wall above the last hold, sends are saved as attempts. The moment you let go is the last one with a hand still at the top.
+6. **Learning:** for each climb it films, the app keeps what it decided, what you changed, and the movements as numbers (at most 500 climbs, well under 100 KB for a minute, no pictures) ([`Habits.kt`](app/src/main/java/com/nylio/sendcam/data/Habits.kt)). They never leave the phone, unless you copy them to a computer to improve the detector (`tools/pull_moves.sh`, then `evaluate.py mine`). When you delete a clip, its movements are deleted too.
 
 It assumes that you are the only one climbing in the picture.
 
@@ -42,7 +44,7 @@ The detector is developed in Python on recorded poses (`prototype/`) and ported 
 
 ## Results so far
 
-One climber, compared with times annotated by eye: 10 raw recordings (7.4 minutes, 18 falls and 1 send, with waiting and walking around) and 4 clips trimmed for posting (3 of them full sends). The detector was developed on these recordings, so expect somewhat worse results elsewhere.
+One climber, compared with times annotated by eye on pictures 0.2 s apart: 10 raw recordings (7.4 minutes, 18 falls and 1 send, with waiting and walking around) and 4 clips trimmed for posting (3 of them full sends). The detector was developed on these recordings, so expect somewhat worse results elsewhere.
 
 | Poses found by | Climbs found | Extra clips | Wrong send or attempt |
 |---|---|---|---|
@@ -51,13 +53,22 @@ One climber, compared with times annotated by eye: 10 raw recordings (7.4 minute
 
 One of the extra clips is a real try that was not annotated.
 
+How far the start and the landing are from the annotated times:
+
+| Poses found by | Starts more than 0.5 s off | Landings more than 0.5 s off | Landings before version 0.12 |
+|---|---|---|---|
+| Galaxy S23, without the close look | 1 of 19 | 0 of 19 | 2 of 19 |
+| PC, without the close look | 2 of 23 | 0 of 19 | 2 of 19 |
+| PC, with the close look | 1 of 23 | 0 of 19 | |
+
 `stress.py` makes the recordings worse. With 40% of the pictures lost, 18 of 19 climbs are still found; with the wall 20% smaller in the picture, all are found and all sends are recognised. At 30% smaller, one send becomes an attempt.
 
 Finding the pose takes 27 to 46 ms per picture on the S23 (medians per recording), with 100 ms available.
 
 Known limits:
 
-- On the phone, 2 of 19 clips start 3 to 4 s early. In both, the climber was hidden from the model while pulling on.
+- On the phone, 1 of 19 clips starts 1.6 s early, because the climber was hidden from the model while pulling on. Looking closely corrects it on the PC, and has not been tried on the phone yet.
+- Only one recording shows a climber letting go of the top, so that moment is hardly tested.
 - Standing on a low foothold with straight legs before climbing can look like standing on the ground: 1 of 23 clips starts 3 s late. The missing seconds are in the file, and the trim handles bring them back.
 - Only 4 sends were tested.
 - Not used in a real session yet. The recordings were played through the detector on the phone, and filming was tested with the real camera and a scripted climber (`AutoFilmTest`).

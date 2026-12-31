@@ -12,6 +12,7 @@ def person(hips, feet, hands, x=0.4, size=1.0):
 
 STANDING, PULLED_ON, MIDDLE = person(0.67, 0.16, 0.62), person(0.68, 0.05, 0.6), person(0.5, 0.1, 0.38)
 TOP, FALLEN = person(0.32, 0.12, 0.18), person(0.68, 0.16, 0.75, size=1.4)
+ROLLING = person(0.76, -0.12, 0.7)  # on the back, feet in the air
 UP = (3, STANDING), (2, PULLED_ON), (3, MIDDLE)
 
 
@@ -24,6 +25,32 @@ def play(*parts):
 def test_send_ends_on_the_ground_and_knows_the_top():
     (c,) = play(*UP, (2, TOP), (3, MIDDLE), (3, STANDING))
     assert c.result == "send" and abs(c.start - 3) < 0.11 and abs(c.top_at - 8) < 0.01 and abs(c.end - 13) < 0.01
+
+
+def test_send_knows_when_the_climber_lets_go():
+    down = play(*UP, (4, TOP), (3, MIDDLE), (3, STANDING))[0]
+    drop = play(*UP, (4, TOP), (2, FALLEN))[0]
+    unseen = play(*UP, (4, TOP), (0.6, None), (2, FALLEN))[0]
+    assert all(abs(c.let_go - 11.9) < 0.01 for c in (down, drop, unseen))
+    assert play(*UP, (4, TOP))[0].let_go is None  # the recording stops at the top
+    assert play(*UP, (2, FALLEN))[0].let_go is None
+
+
+def test_fall_ends_at_the_first_contact():
+    (c,) = play(*UP, (0.4, FALLEN), (2, ROLLING), (3, STANDING))
+    assert c.result == "attempt" and abs(c.end - 8) < 0.01
+    (c,) = play(*UP, (0.4, FALLEN), (0.1, person(0.6, 0.1, 0.5)), (1, ROLLING), (0.8, None), (3, STANDING))  # one wrong pose, then hidden
+    assert abs(c.end - 8) < 0.01
+
+
+def test_fall_then_out_of_the_picture_ends_at_the_landing():
+    (c,) = play(*UP, (0.4, FALLEN), (12, None))
+    assert c.result == "lost" and abs(c.end - 8) < 0.01
+
+
+def test_a_foot_near_the_mat_is_not_the_end():
+    (c,) = play((3, STANDING), (2, PULLED_ON), (0.3, STANDING), (3, MIDDLE), (2, FALLEN))
+    assert abs(c.start - 3) < 0.11 and abs(c.end - 8.3) < 0.01
 
 
 def test_several_tries():

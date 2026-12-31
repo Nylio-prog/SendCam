@@ -15,7 +15,10 @@ import com.nylio.sendcam.data.COPY
 import com.nylio.sendcam.data.Clip
 import com.nylio.sendcam.data.Cut
 import com.nylio.sendcam.data.GalleryCopyJob
+import com.nylio.sendcam.data.Decision
 import com.nylio.sendcam.data.Library
+import com.nylio.sendcam.data.Look
+import com.nylio.sendcam.detect.Result
 import com.nylio.sendcam.data.NO_COPY
 import com.nylio.sendcam.data.updateCopy
 import com.nylio.sendcam.ui.videoFolder
@@ -280,5 +283,9 @@ class UpgradeTest {
             assertEquals(55L, it.attemptSince); assertEquals("content://x", it.savedUri)
             assertFalse(it.muted); assertNull(it.copyUri); assertEquals(NO_COPY, it.copyPending)
         }
+        // and it can learn now
+        val made = Decision(1500, 7000, 6000, 5000, Result.SEND, 100, 8000)
+        runBlocking { library.remember(1, made, listOf(Look(0, emptyList()))).join(); library.setCut(1, 200, 7000, .4f).join() }
+        assertTrue(File(library.moves, "climbs.csv").readText().contains("1,1500,7000,6000,5000,SEND,100,8000,200,7000,1,1"))
     }
 }

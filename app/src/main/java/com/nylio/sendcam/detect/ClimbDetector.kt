@@ -15,7 +15,11 @@ class Climb(val start: Double, val groundY: Double) {
     var result: Result? = null
     var topAt = Double.NaN // when both hands reached their highest point
     var topY = 1.0 // that point
+    var letGo = Double.NaN // when the climber left the top of a send, NaN if that was not seen
 }
+
+/** A square part of a picture, in pixels. */
+data class Part(val x: Int, val y: Int, val side: Int)
 
 /** CANCEL: what started was not a climb. */
 enum class Event { START, END, CANCEL }
@@ -41,13 +45,18 @@ data class DetectorConfig(
     val on: Double = 0.5,
     val fallen: Double = 0.5,
     val lost: Double = 8.0,
+    val sunk: Double = 0.3,
     val top: Double = 0.25,
     val hold: Double = 0.7,
+    val leave: Double = 0.35,
     val gap: Double = 0.35,
     val jump: Double = 0.25,
     val away: Double = 1.0,
     val near: Double = 0.08,
     val edge: Double = 0.02,
+    val around: Double = 6.0,
+    val least: Double = 0.4,
+    val follow: Double = 1.0,
 )
 
 /**
@@ -77,8 +86,10 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
         }
     }
 
-    /** foot and hand are the lower ones of the two. */
-    private class Body(val x: Double, val hip: Double, val torso: Double, val foot: Double, val hand: Double, val shoulder: Double) {
+    /** foot and hand are the lower ones of the two, high is the higher hand. */
+    private class Body(
+        val x: Double, val hip: Double, val torso: Double, val foot: Double, val hand: Double, val high: Double, val shoulder: Double,
+    ) {
         val leg get() = (foot - hip) / maxOf(torso, 1e-3)
     }
 
@@ -95,7 +106,9 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
 
     private var x = 0.0
     private var hip = 0.0
+    private var torso = 0.0
     private var seen = -99.0
+    private var whole = -99.0 // last time someone was found in the whole picture
     private var ground: Ground? = null
     private var still = emptyList<Still>() // while on straight legs
     private var low = Double.NaN // last time seen on the ground
@@ -106,6 +119,7 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
     private var climbed = 0
     private var reached = 0
     private var sent = false
+    private var past = mutableListOf<Pair<Double, Body>>() // since the start, to look back at the end
 
     private fun waitFor(known: Ground?) {
         climb = null
@@ -115,12 +129,25 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
         off = Timer(cfg.unseen)
     }
 
+    /**
+     * Nobody was found in the whole picture: the part in which to look again, or null.
+     * Only for a moment: in a part of the picture without a climber, the model sees people in the holds.
+     */
+    fun focus(t: Double, found: Boolean, width: Int, height: Int): Part? {
+        if (found) whole = t
+        if (found || seen < 0 || t - whole > cfg.follow) return null
+        val side = minOf(maxOf(cfg.around * torso, cfg.least) * height, width.toDouble(), height.toDouble()).toInt()
+        fun place(middle: Double, length: Int) = (middle * length - side / 2.0).coerceIn(0.0, (length - side).toDouble()).toInt()
+        return Part(place(x, width), place(hip, height), side)
+    }
+
     private fun body(p: Person): Body {
         fun x(a: Int, b: Int) = (p.points[a].x.toDouble() + p.points[b].x) / 2
         fun y(a: Int, b: Int) = (p.points[a].y.toDouble() + p.points[b].y) / 2
         return Body(
             x(23, 24), y(23, 24), hypot((x(23, 24) - x(11, 12)) * cfg.aspect, y(23, 24) - y(11, 12)),
-            (27..32).maxOf { p.points[it].y.toDouble() }, maxOf(p.points[15].y, p.points[16].y).toDouble(), y(11, 12),
+            (27..32).maxOf { p.points[it].y.toDouble() }, maxOf(p.points[15].y, p.points[16].y).toDouble(),
+            minOf(p.points[15].y, p.points[16].y).toDouble(), y(11, 12),
         )
     }
 
@@ -160,6 +187,7 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
         }
         x = b.x
         hip = b.hip
+        torso = b.torso
         seen = t
         if (ground != null && t - ground!!.t > cfg.memory) ground = null
         ground?.let { g ->
@@ -170,6 +198,7 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
                 climbed = 0
                 reached = 0
                 sent = false
+                past = mutableListOf()
                 on = Timer()
                 high = Timer()
                 best = Timer()
@@ -191,7 +220,9 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
             ?: return if (t - seen > cfg.lost) finish(seen, Result.LOST) else null
         x = b.x
         hip = b.hip
+        torso = b.torso
         seen = t
+        past += t to b
         if (b.leg < cfg.tuck || b.hip < g.hip - cfg.up * g.torso) climbed++
         if (b.hand < b.shoulder + 0.5 * b.torso) reached++
         if (climbed < cfg.tucked) {
@@ -216,9 +247,34 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
             waitFor(if (result == Result.LOST) null else ground!!.at(t))
             return Event.CANCEL
         }
-        climb!!.end = t
+        climb!!.end = landed(t)
         climb!!.result = if (sent) Result.SEND else result
+        if (sent) climb!!.letGo = letGo(result != Result.LOST)
         return Event.END
+    }
+
+    /** The first moment on the mat, looking back from the end: a climber who rolls over has the feet in the air again. */
+    private fun landed(end: Double): Double {
+        val g = ground!!
+        var first = end
+        for ((t, b) in past.asReversed()) {
+            if (t > end) continue
+            if (b.foot > g.foot - cfg.land * g.torso || b.hip > g.hip + cfg.sunk * g.torso) first = t
+            else if (first - t > cfg.gap) break
+        }
+        return if (first > climb!!.start + cfg.settle) first else end
+    }
+
+    /** The last moment with a hand still at the top, or NaN if the climber was not seen leaving it. */
+    private fun letGo(landed: Boolean): Double {
+        val c = climb!!
+        var last = Double.NaN
+        if (c.topAt.isNaN()) return last
+        for ((t, b) in past) if (t >= c.topAt && t <= c.end) {
+            if (b.high < c.topY + cfg.leave * b.torso) last = t
+            else if (t - last > cfg.gap) return last
+        }
+        return if (landed) last else Double.NaN // a fast drop is often not seen, only the landing
     }
 
     /** The recording stops: a climb in progress ends when the climber was last seen. It is dropped if it was none. */

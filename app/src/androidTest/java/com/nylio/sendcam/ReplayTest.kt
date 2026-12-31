@@ -8,6 +8,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.nylio.sendcam.detect.ClimbDetector
 import com.nylio.sendcam.detect.Event
 import com.nylio.sendcam.detect.PoseFinder
+import com.nylio.sendcam.detect.look
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -37,10 +38,10 @@ class ReplayTest {
             val times = mutableListOf<Long>()
             val found = mutableListOf<String>()
             val poses = StringBuilder()
-            fun add() = detector.nextClimb().let { found += "%.1f-%.1f %s".format(it.start, it.end, it.result) }
+            fun add() = detector.nextClimb().let { found += "%.1f-%.1f %s, let go %.1f".format(it.start, it.end, it.result, it.letGo) }
             frames(video) { i, picture ->
                 val t0 = System.nanoTime()
-                val people = finder.find(picture, i * 100L)
+                val people = finder.look(picture, i / 10.0, detector)
                 times += (System.nanoTime() - t0) / 1_000_000
                 people.ifEmpty { listOf(null) }.forEach { p -> poses.appendLine("${i / 10.0}" + p?.points.orEmpty().joinToString("") { ",%.5f,%.5f".format(java.util.Locale.ROOT, it.x, it.y) }) }
                 if (detector.step(i / 10.0, people) == Event.END) add()

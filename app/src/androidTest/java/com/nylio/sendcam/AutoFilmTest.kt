@@ -19,6 +19,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 
 /** The real camera with a scripted climber: a send, a fall, a walk to the wall, and leaving the app in the middle of a climb. */
 @RunWith(AndroidJUnit4::class)
@@ -33,10 +34,10 @@ class AutoFilmTest {
     private val top = person(.32f, .12f, .18f)
 
     private val script = listOf(
-        3 to standing, 2 to pulledOn, 3 to middle, 2 to top, 7 to middle, 3 to standing, // send at 8 s, down at 17 s
-        2 to pulledOn, 3 to middle, 4 to near, // fall, 20 to 25 s
+        3 to standing, 2 to pulledOn, 3 to middle, 2 to top, 7 to middle, 5 to standing, // send at 8 s, lets go at 10 s, down at 17 s
+        2 to pulledOn, 3 to middle, 4 to near, // fall, 22 to 27 s
         6 to standing, // walked back from near the phone: not a climb
-        2 to pulledOn, 60 to middle, // from 35 s, the app is left at 40 s
+        2 to pulledOn, 60 to middle, // from 37 s, the app is left at 42 s
     )
 
     private inner class Actor : PeopleFinder {
@@ -62,27 +63,28 @@ class AutoFilmTest {
         val texture = SurfaceTexture(0).apply { setDefaultBufferSize(1920, 1080); detachFromGLContext() }
         try {
             controller.start(Surface(texture), 1f)
-            Thread.sleep(20_500)
+            Thread.sleep(22_000)
             assertEquals(1, clips().size)
             assertTrue(controller.state.value.saved!!.isSend)
             controller.correct(false)
             Thread.sleep(300)
             assertFalse("one tap corrects the guess", clips().single().isSend)
             controller.correct(true)
-            Thread.sleep(19_500)
+            Thread.sleep(20_000)
             controller.pause()
             Thread.sleep(1_500)
             assertEquals(null, controller.state.value.error)
             val all = clips()
             all.forEach { Log.i("AutoFilm", "send ${it.isSend}, unsure ${it.unsure}, file ${it.durationMs} ms, shown ${it.trimStartMs}-${it.trimEndMs}, crop ${it.cropCenter}") }
             assertEquals(listOf(true, false, false), all.map { it.isSend })
-            // the send: 1.5 s before the start at 3 s, until 4 s after the top at 8 s
-            assertEquals(10_500f, all[0].lengthMs.toFloat(), 500f)
+            // the send: 1.5 s before the start at 3 s, until 1 s after letting go at 10 s
+            assertEquals(9_500f, all[0].lengthMs.toFloat(), 500f)
             // the fall: 1.5 s before and after a climb of 5 s
             assertEquals(8_000f, all[1].lengthMs.toFloat(), 500f)
             assertTrue("left in the middle", all[2].unsure)
             for (c in all) {
                 assertTrue("spare seconds before the climb", c.trimStartMs > 1_000)
+                assertTrue("movements", File(library.moves, "climbs.csv").readText().contains(",${c.trimStartMs},${c.trimEndMs},"))
                 assertTrue(c.trimEndMs <= c.durationMs && c.thumb.exists())
                 MediaMetadataRetriever().run {
                     setDataSource(c.file.path)

@@ -8,6 +8,7 @@ import android.database.sqlite.SQLiteOpenHelper
 import android.util.Log
 import com.nylio.sendcam.camera.Quality
 import com.nylio.sendcam.camera.Rewind
+import com.nylio.sendcam.detect.Result
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -126,6 +127,13 @@ class Library internal constructor(context: Context) {
         _quality.value = quality
     }
 
+    /** How the user likes clips trimmed, learned from the ones they changed. */
+    @Volatile var habits = Habits()
+        private set
+
+    /** The movements and the list of climbs, as numbers only. Where a computer can read them, to improve the detector. */
+    val moves = File(app.getExternalFilesDir(null) ?: app.filesDir, "moves")
+
     /** The camera is in use. Copies wait, so that they never slow down filming. */
     val filming = MutableStateFlow(false)
 
@@ -133,7 +141,7 @@ class Library internal constructor(context: Context) {
     @Volatile var saving = false
 
     init {
-        scope.launch { reload() }
+        scope.launch { reload(); learn() }
     }
 
     @Synchronized
@@ -187,6 +195,50 @@ class Library internal constructor(context: Context) {
         return id
     }
 
+    /** Keeps what the app decided about this clip, to compare it with what the user makes of it. */
+    fun remember(clipId: Long, made: Decision, looks: List<Look>) = scope.launch {
+        val id = db.writableDatabase.insert(
+            "climb", null,
+            ContentValues().apply {
+                put("clip_id", clipId); put("start_ms", made.startMs); put("end_ms", made.endMs)
+                put("let_go_ms", made.letGoMs); put("top_ms", made.topMs); put("result", made.result.name)
+                put("auto_from", made.fromMs); put("auto_to", made.toMs); put("from_ms", made.fromMs); put("to_ms", made.toMs)
+                put("is_send", made.result == Result.SEND)
+            },
+        )
+        runCatching { writeMoves(movesOf(id), looks) }.onFailure { Log.e("Library", "moves", it) }
+        val tooOld = id - MOST_CLIMBS
+        moves.listFiles { f -> (f.name.substringBefore('.').toLongOrNull() ?: Long.MAX_VALUE) <= tooOld }?.forEach { it.delete() }
+        db.writableDatabase.delete("climb", "id<=?", arrayOf("$tooOld"))
+        learn()
+    }
+
+    private fun movesOf(climb: Long) = File(moves, "$climb.csv.gz")
+
+    /** The user changed, cut or saved clips: learns from it. */
+    private fun learn() {
+        val choices = mutableListOf<Choice>()
+        val list = StringBuilder("climb,start,end,let_go,top,result,auto_from,auto_to,from,to,is_send,chosen\n")
+        db.readableDatabase.rawQuery(
+            "SELECT id, start_ms, end_ms, let_go_ms, top_ms, result, auto_from, auto_to, from_ms, to_ms, is_send, chosen FROM climb ORDER BY chosen DESC, id DESC", null,
+        ).use { c ->
+            fun long(i: Int) = if (c.isNull(i)) null else c.getLong(i)
+            while (c.moveToNext()) {
+                list.append((0 until c.columnCount).joinToString(",") { c.getString(it).orEmpty() }).append('\n')
+                val made = Decision(c.getLong(1), c.getLong(2), long(3), long(4), Result.valueOf(c.getString(5)), c.getLong(6), c.getLong(7))
+                if (c.getLong(11) > 0) choices += Choice(made, c.getLong(8), c.getLong(9), c.getInt(10) == 1)
+            }
+        }
+        habits = Habits.learn(choices)
+        runCatching { moves.mkdirs(); File(moves, "climbs.csv").writeText("$list") }
+    }
+
+    /** The trim of this clip is as the user wants it. */
+    private fun chosen(id: Long, also: String = "", vararg values: Any) {
+        db.writableDatabase.execSQL("UPDATE climb SET chosen=(SELECT MAX(chosen) + 1 FROM climb)$also WHERE clip_id=?", arrayOf(*values, id))
+        learn()
+    }
+
     private fun edit(ids: Collection<Long>, change: ContentValues.() -> Unit) = scope.launch {
         ids.forEach { db.writableDatabase.update("clip", ContentValues().apply(change), "id=?", arrayOf("$it")) }
         reload()
@@ -201,22 +253,29 @@ class Library internal constructor(context: Context) {
                     "is_send=?, unsure=0 WHERE id=?",
                 arrayOf(if (isSend) 1 else 0, if (isSend) 1 else 0, it),
             )
+            db.writableDatabase.execSQL("UPDATE climb SET is_send=? WHERE clip_id=?", arrayOf(if (isSend) 1 else 0, it))
             // A send moved by mistake is not deleted at once
             if (!isSend) db.writableDatabase.execSQL("UPDATE clip SET attempt_since=? WHERE id=?", arrayOf(System.currentTimeMillis(), it))
         }
         reload()
+        learn()
         copyLater()
     }
 
-
     fun move(ids: Collection<Long>, sessionId: Long) = edit(ids) { put("session_id", sessionId) }
-    fun setSaved(id: Long, uri: String) = edit(listOf(id)) { put("saved_uri", uri) }
+    fun setSaved(id: Long, uri: String) = scope.launch {
+        edit(listOf(id)) { put("saved_uri", uri) }.join()
+        chosen(id) // good enough to post
+    }
+
     fun setCut(id: Long, startMs: Long, endMs: Long, cropCenter: Float) = scope.launch {
+        val moved = db.readableDatabase.rawQuery("SELECT 1 FROM clip WHERE id=? AND (trim_start<>? OR trim_end<>?)", arrayOf("$id", "$startMs", "$endMs")).use { it.moveToFirst() }
         db.writableDatabase.execSQL(
             "UPDATE clip SET copy_pending = CASE WHEN trim_start=? AND trim_end=? THEN copy_pending ELSE $REFRESH END, " +
                 "trim_start=?, trim_end=?, crop_center=?, unsure=0, saved_uri=NULL WHERE id=?",
             arrayOf(startMs, endMs, startMs, endMs, cropCenter, id),
         )
+        if (moved) chosen(id, ", from_ms=?-shift, to_ms=?-shift", startMs, endMs)
         reload()
         copyLater()
     }
@@ -239,7 +298,7 @@ class Library internal constructor(context: Context) {
                 },
                 "id=? AND file=? AND trim_start=? AND trim_end=?", // not if it was changed or deleted meanwhile
                 arrayOf("${clip.id}", clip.file.name, "${clip.trimStartMs}", "${clip.trimEndMs}"),
-            ) > 0
+            ) > 0 && true.also { chosen(clip.id, ", shift=shift+?", cut.startMs - clip.trimStartMs) }
         }.onFailure { Log.e("Library", "cut ${clip.id}", it) }.getOrDefault(false)
         if (used) { clip.file.delete(); clip.thumb.delete() } else { new.delete(); thumb.delete() }
         reload()
@@ -327,6 +386,7 @@ class Library internal constructor(context: Context) {
             try {
                 db.writableDatabase.execSQL("UPDATE session SET deleted_attempts = deleted_attempts + 1 WHERE id=?", arrayOf(it.sessionId))
                 db.writableDatabase.delete("clip", "id=?", arrayOf("${it.id}"))
+                db.writableDatabase.execSQL("UPDATE climb SET clip_id=NULL WHERE clip_id=?", arrayOf(it.id)) // its movements stay, as numbers
                 db.writableDatabase.setTransactionSuccessful()
             } finally {
                 db.writableDatabase.endTransaction()
@@ -335,13 +395,16 @@ class Library internal constructor(context: Context) {
         if (old.isNotEmpty()) reload()
     }
 
+    /** The user deletes the clip: its movements go too. Only the times of the trim stay, for the habits. */
     private fun remove(clip: Clip) {
+        db.readableDatabase.rawQuery("SELECT id FROM climb WHERE clip_id=?", arrayOf("${clip.id}")).use { c -> while (c.moveToNext()) movesOf(c.getLong(0)).delete() }
+        db.writableDatabase.execSQL("UPDATE climb SET clip_id=NULL WHERE clip_id=?", arrayOf(clip.id))
         db.writableDatabase.delete("clip", "id=?", arrayOf("${clip.id}"))
         clip.file.delete()
         clip.thumb.delete()
     }
 
-    private class Db(context: Context) : SQLiteOpenHelper(context, "library.db", null, 3) {
+    private class Db(context: Context) : SQLiteOpenHelper(context, "library.db", null, 4) {
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL("CREATE TABLE session (id INTEGER PRIMARY KEY, started_at INTEGER NOT NULL, deleted_attempts INTEGER NOT NULL DEFAULT 0)")
             db.execSQL(
@@ -352,7 +415,19 @@ class Library internal constructor(context: Context) {
                     "attempt_since INTEGER NOT NULL DEFAULT 0, muted INTEGER NOT NULL DEFAULT 0, copy_uri TEXT, " +
                     "copy_pending INTEGER NOT NULL DEFAULT 0)",
             )
+            createClimbs(db)
         }
+
+        /**
+         * What the app decided about the climbs it filmed, and what the user made of it. Times are ms in the file as it was filmed.
+         * shift: added to them, they are times in the file as it is now. chosen: 0, or higher the later the user chose the trim.
+         */
+        private fun createClimbs(db: SQLiteDatabase) = db.execSQL(
+            "CREATE TABLE climb (id INTEGER PRIMARY KEY AUTOINCREMENT, clip_id INTEGER, start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL, " +
+                "let_go_ms INTEGER, top_ms INTEGER, result TEXT NOT NULL, auto_from INTEGER NOT NULL, auto_to INTEGER NOT NULL, " +
+                "from_ms INTEGER NOT NULL, to_ms INTEGER NOT NULL, is_send INTEGER NOT NULL, " +
+                "shift INTEGER NOT NULL DEFAULT 0, chosen INTEGER NOT NULL DEFAULT 0)",
+        )
 
         override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
             if (oldVersion < 2) {
@@ -365,10 +440,12 @@ class Library internal constructor(context: Context) {
                 db.execSQL("ALTER TABLE clip ADD COLUMN copy_uri TEXT")
                 db.execSQL("ALTER TABLE clip ADD COLUMN copy_pending INTEGER NOT NULL DEFAULT 0")
             }
+            if (oldVersion < 4) createClimbs(db)
         }
     }
 
     companion object {
+        private const val MOST_CLIMBS = 500L // about 12 MB of movements
         private const val DELETE_ATTEMPTS = "delete_attempts"
         private const val QUALITY = "quality"
         private const val REWIND = "rewind_minutes"
