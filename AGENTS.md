@@ -3,7 +3,7 @@
 Personal project (not ST work). Android only, no iPhone. See `README.md` for the design and status.
 
 - **GitHub account: Nylio-prog.** Use `gh-nylio` instead of `gh`. Plain `git push` already picks the right account.
-- The repo is **public**: never commit videos, frames, poses or anything else from `data/`, and no personal details. The only video is `docs/sendcam.mp4`, the presentation, with `docs/sendcam.webp` as its preview: only free stock clips (Mixkit), never the user's own. What it is made from is in `data/promo` on this PC (`film.html`, `music.py`, `shoot.mjs`, `PromoTest.kt.txt`).
+- The repo is **public**: never commit videos, frames, poses or anything else from `data/`, and no personal details. The only video is `docs/sendcam.mp4`, the presentation, with `docs/sendcam.webp` as its preview: only free stock clips (Mixkit), never the user's own, and only music made by a named artist (no AI, no code) with a licence that allows it, credited in the README. What it is made from is in `data/promo` on this PC (`film.html`, `mix.py`, `shoot.mjs`, `PromoTest.kt.txt`).
 - App: Kotlin and Compose in `app/`. Build with JDK 17: `JAVA_HOME="C:\Program Files (x86)\Android\openjdk\jdk-17.0.14"`. AGP 8.7.3 and compileSdk 35 on purpose: that SDK is installed on this PC.
 - Install the **release** build on the phone. It holds real sessions: only update it with `adb install -r`, never uninstall it or clear its data. The debug build is a separate app (`com.nylio.sendcam.dev`, "SendCam test") that shows over the lock screen, for tests.
 - Colours (`Theme.kt`): yellow (`Tape`) only for sends and the main action of a screen, red (`Rec`) only while filming. No pink: the user dislikes it.
