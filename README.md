@@ -2,6 +2,10 @@
 
 An Android app that films your boulder attempts by itself. Prop up the phone and climb. Each try is saved as its own clip, sorted into **sends** and **attempts**, and the sends of a session can be saved ready for an Instagram post.
 
+[![SendCam in 30 seconds: prop up the phone, climb, and every try is filmed, trimmed and sorted](docs/sendcam.webp)](docs/sendcam.mp4)
+
+[Watch it with sound](docs/sendcam.mp4) (30 seconds). The body outline, the send and the moving crop come from the app's own code, run on a stock video, and the screens are the real ones. The fall and the session are staged.
+
 ## What it does
 
 - **Films by itself**, with nothing to set up. Clips begin 1.5 seconds before the climb. A send ends 1 second after you let go of the top hold or start to climb down, an attempt 1.5 seconds after you land. The file keeps some spare seconds on both sides, so the trim can be corrected.
@@ -95,5 +99,7 @@ Videos, poses and models are git-ignored. `clips.json` and `data/raw.json` (loca
 2. Find the climbs in imported videos, instead of importing them as one clip. Now possible, as no holds need to be marked.
 
 RTMPose and YOLOX are under the Apache license 2.0 (see `licenses/`).
+
+The climbing shots in the video are free stock clips from [Mixkit](https://mixkit.co/free-stock-video/bouldering/). The music was made for it.
 
 The font is [Bricolage Grotesque](https://github.com/ateliertriay/bricolage) (OFL, see `licenses/`).
