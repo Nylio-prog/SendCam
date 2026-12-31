@@ -201,7 +201,7 @@ internal fun Live(
                 if (state.filming) Box(Modifier.padding(end = 10.dp).size(14.dp).background(Rec, CircleShape))
                 Text(
                     title, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, maxLines = 1,
-                    color = if (state.filming) Rec else if (saved?.isSend == true) Tape else Chalk, style = MaterialTheme.typography.headlineSmall,
+                    color = if (state.filming) Rec else if (saved?.isSend == true) Tape else Chalk, style = MaterialTheme.typography.headlineSmall.steady(),
                 )
             }
             if (detail != null) Text(detail, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), color = Dust, style = MaterialTheme.typography.bodyMedium)

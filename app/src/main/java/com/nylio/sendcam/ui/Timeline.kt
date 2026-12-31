@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.horizontalDrag
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,6 +35,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -44,6 +46,8 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -81,10 +85,23 @@ fun PlayerButtons(
     }
 }
 
+/** Always one line, in a size that depends only on the length of the video, so nothing moves while it plays. */
+@Composable
+private fun Time(position: () -> Float, durationMs: Long, modifier: Modifier) = BoxWithConstraints(modifier) {
+    val normal = MaterialTheme.typography.titleMedium.steady()
+    val measurer = rememberTextMeasurer()
+    val total = precise(durationMs)
+    val style = remember(normal, total, constraints.maxWidth, LocalDensity.current) {
+        val widest = measurer.measure("$total / $total", normal, softWrap = false, maxLines = 1).size.width + 1
+        if (widest <= constraints.maxWidth) normal else normal.copy(fontSize = normal.fontSize * (constraints.maxWidth.toFloat() / widest))
+    }
+    TimeText(position, total, style)
+}
+
 /** On its own, so that only this text is redrawn while playing. */
 @Composable
-private fun Time(position: () -> Float, durationMs: Long, modifier: Modifier) =
-    Text("${precise(position().toLong())} / ${precise(durationMs)}", modifier, style = MaterialTheme.typography.titleMedium)
+private fun TimeText(position: () -> Float, total: String, style: TextStyle) =
+    Text("${precise(position().toLong())} / $total", style = style, softWrap = false, maxLines = 1)
 
 private enum class Part { Start, End, Time }
 

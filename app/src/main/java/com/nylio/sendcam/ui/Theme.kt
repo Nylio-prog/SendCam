@@ -65,6 +65,9 @@ private fun type(bold: FontFamily, medium: FontFamily, regular: FontFamily) = Ty
     labelSmall = style(medium, 600, 12, 15),
 )
 
+/** All digits equally wide, for numbers that change while they are shown: otherwise the text moves with every digit. */
+fun TextStyle.steady() = copy(fontFeatureSettings = "tnum")
+
 private val ours = type(Bold, Medium, Regular)
 
 /** Bricolage has no letters for these languages. Mixed with the phone's font, the weights are off. */

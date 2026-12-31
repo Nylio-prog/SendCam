@@ -8,10 +8,13 @@ import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -20,6 +23,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -30,12 +35,15 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.core.view.children
 import com.nylio.sendcam.camera.Quality
@@ -43,6 +51,8 @@ import com.nylio.sendcam.data.CropPath
 import com.nylio.sendcam.data.Library
 import com.nylio.sendcam.detect.Pt
 import com.nylio.sendcam.ui.ClipScreen
+import com.nylio.sendcam.ui.PlayerButtons
+import com.nylio.sendcam.ui.SPEEDS
 import com.nylio.sendcam.ui.SendCamTheme
 import com.nylio.sendcam.ui.SettingsScreen
 import com.nylio.sendcam.ui.Timeline
@@ -153,6 +163,35 @@ class PlayerScreensTest {
         line.performSemanticsAction(SemanticsActions.SetProgress) { it(3000f) }
         assertEquals(3000f, strip.at, 1f)
         assertEquals("1:05.2", precise(65_240))
+    }
+
+    /** On the narrowest phone, with every button: the time must not move or resize anything while it runs. */
+    @Test fun timeKeepsItsSize() {
+        var at by mutableFloatStateOf(0f)
+        var speed by mutableFloatStateOf(1f)
+        var length by mutableStateOf(48_800L)
+        var scale by mutableFloatStateOf(1f)
+        show {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
+                Column(Modifier.width(320.dp)) {
+                    Box(Modifier.testTag("row")) { PlayerButtons(true, {}, { at }, length, speed, {}, false, {}, true) }
+                }
+            }
+        }
+        for (s in listOf(1f, 1.3f, 2f)) for (l in listOf(48_800L, 754_300L)) for (v in SPEEDS) {
+            scale = s; length = l; speed = v
+            val seen = listOf(0f, 1_110f, 11_110f, 28_880f, 40_000f).map { ms ->
+                at = ms
+                rule.waitForIdle()
+                val node = rule.onNodeWithText(precise(ms.toLong()) + " / " + precise(l), useUnmergedTree = true).fetchSemanticsNode()
+                val layout = mutableListOf<TextLayoutResult>().also { list -> rule.runOnUiThread { node.config[SemanticsActions.GetTextLayoutResult].action!!(list) } }.single()
+                assertEquals(1, layout.lineCount)
+                assertTrue("cut at $s, $l, $v", layout.getLineRight(0) <= layout.layoutInput.constraints.maxWidth)
+                Triple(rule.onNodeWithTag("row").fetchSemanticsNode().size, layout.getLineRight(0), layout.layoutInput.style.fontSize)
+            }
+            assertEquals("text size $s, length $l, speed $v: $seen", 1, seen.toSet().size)
+            if (s == 1f && v == 1f && l == 48_800L) picture("player_time")
+        }
     }
 
     @Test fun playerScreen() {

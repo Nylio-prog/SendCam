@@ -30,6 +30,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -228,7 +229,7 @@ fun ClipScreen(clip: Clip, sessions: List<Session>, library: Library, onBack: ()
                 modifier = Modifier.padding(vertical = 6.dp),
             )
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(if (clip.muted) R.string.clip_length_muted else R.string.clip_length, precise((to - from).toLong())), Modifier.weight(1f), color = Dust)
+                Text(stringResource(if (clip.muted) R.string.clip_length_muted else R.string.clip_length, precise((to - from).toLong())), Modifier.weight(1f), color = Dust, style = LocalTextStyle.current.steady())
                 // The shown part begins at a key picture, so a moment before it can be left over
                 if (cutting) Text(stringResource(R.string.deleting_rest), color = Dust)
                 else if (clip.durationMs - (to - from) > 800) TextButton(

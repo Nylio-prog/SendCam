@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,6 +38,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.nylio.sendcam.R
 import java.util.Locale
@@ -81,8 +83,8 @@ fun ZoomButton(zoom: Float, widest: Float, closest: Float, onZoom: (Float) -> Un
             Scale(zoom, widest, closest)
             Text(
                 name, // above the finger
-                Modifier.offset(y = (-64).dp).background(Wall.copy(.8f), CircleShape).padding(horizontal = 18.dp, vertical = 6.dp),
-                color = Chalk, style = MaterialTheme.typography.headlineSmall,
+                Modifier.offset(y = (-64).dp).background(Wall.copy(.8f), CircleShape).padding(horizontal = 18.dp, vertical = 6.dp).widthIn(min = 64.dp), // 2× as wide as 1.9×
+                color = Chalk, textAlign = TextAlign.Center, style = MaterialTheme.typography.headlineSmall.steady(),
             )
         }
         Box(
