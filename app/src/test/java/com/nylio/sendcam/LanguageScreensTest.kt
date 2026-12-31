@@ -46,6 +46,7 @@ import com.nylio.sendcam.ui.MissedSheet
 import com.nylio.sendcam.ui.SendCamTheme
 import com.nylio.sendcam.ui.SessionScreen
 import com.nylio.sendcam.ui.SettingsScreen
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -117,6 +118,7 @@ class LanguageScreensTest(private val tag: String) {
         repeat(2) { add("send$it", true) }
         repeat(7) { add("try$it", false) }
         library.setDeletesAttempts(true)
+        runBlocking { library.setSaved(library.sessions.value!!.single().sends.first().id, "content://saved").join() }
         val session = library.sessions.value!!.single()
         var page by mutableStateOf<@Composable () -> Unit>({ HomeScreen(listOf(session), {}, {}, {}, {}, {}) })
         rule.setContent { SendCamTheme { Surface { key(page) { page() } } } }
@@ -126,6 +128,7 @@ class LanguageScreensTest(private val tag: String) {
         show { HomeScreen(emptyList(), {}, {}, {}, {}, {}) }
         check("home_empty")
         show { SessionScreen(session, library, {}, {}, {}, {}) }
+        rule.onNodeWithContentDescription(text(R.string.saved_to_gallery), useUnmergedTree = true).assertExists()
         check("session")
         rule.onNodeWithText(text(R.string.attempts) + "  7").performClick()
         rule.waitForIdle()

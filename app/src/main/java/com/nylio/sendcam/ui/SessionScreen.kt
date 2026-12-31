@@ -28,7 +28,6 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
@@ -55,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -171,7 +171,7 @@ fun SessionScreen(
                             if (clip.unsure) Label(stringResource(R.string.check_trim), Modifier)
                         }
                         if (clip.savedUri != null) Icon(
-                            Icons.Filled.Check, stringResource(R.string.saved_to_gallery),
+                            painterResource(R.drawable.ic_download), stringResource(R.string.saved_to_gallery),
                             Modifier.align(Alignment.BottomStart).padding(6.dp).background(Color.Black.copy(.6f), RoundedCornerShape(5.dp)).padding(2.dp),
                         )
                     }
