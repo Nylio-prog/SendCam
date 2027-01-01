@@ -4,6 +4,7 @@ import com.nylio.sendcam.data.Kind
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.net.Uri
 import android.view.TextureView
 import android.view.View
 import android.view.ViewGroup
@@ -46,6 +47,7 @@ import com.nylio.sendcam.ui.HomeScreen
 import com.nylio.sendcam.ui.LANGUAGES
 import com.nylio.sendcam.ui.Live
 import com.nylio.sendcam.ui.MissedSheet
+import com.nylio.sendcam.ui.Saving
 import com.nylio.sendcam.ui.SendCamTheme
 import com.nylio.sendcam.ui.Resting
 import com.nylio.sendcam.ui.SessionScreen
@@ -147,6 +149,10 @@ class LanguageScreensTest(private val tag: String) {
         rule.onNodeWithText(text(R.string.move)).performClick()
         rule.waitForIdle()
         check("move")
+        show { Saving(3, listOf(null), { .5f }, "SendCam Instagram") {} }
+        check("saving")
+        show { Saving(3, listOf(Uri.EMPTY, null, Uri.EMPTY), { 0f }, "SendCam Instagram") {} }
+        check("saved")
         show { SettingsScreen(library, { true }) {} }
         check("settings")
         rule.onNodeWithText(text(R.string.language)).performScrollTo()

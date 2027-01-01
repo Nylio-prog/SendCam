@@ -44,7 +44,9 @@ class MediaTest {
         val clip = library.sessions.filterNotNull().mapNotNull { all -> all.find { it.id == session }?.sends?.singleOrNull() }.first()
         val trimmed = clip.copy(trimStartMs = 1500, trimEndMs = 5500)
         val t = System.currentTimeMillis()
-        val saved = saveForInstagram(context, trimmed)
+        val parts = mutableListOf<Float>()
+        val saved = saveForInstagram(context, trimmed) { parts += it }
+        assertTrue("progress $parts", parts.size > 2 && parts == parts.sorted() && parts.last() > .5f)
         android.util.Log.i("MediaTest", "exported in ${System.currentTimeMillis() - t} ms")
         try {
             context.contentResolver.openInputStream(saved)!!.use { i -> File(context.getExternalFilesDir(null), "exported.mp4").outputStream().use { i.copyTo(it) } }

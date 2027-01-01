@@ -31,6 +31,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,6 +59,7 @@ import com.nylio.sendcam.data.sessionFor
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** takenAt: when it was filmed, corrected by the user or not. session: null for a new session on that day. */
@@ -72,7 +74,8 @@ fun ImportScreen(uris: List<Uri>, sessions: List<Session>, library: Library, onD
     val scope = rememberCoroutineScope()
     val entries = remember { mutableStateListOf<Entry>() }
     var reading by remember { mutableStateOf(true) }
-    var working by remember { mutableStateOf<String?>(null) }
+    var working by remember { mutableStateOf<Int?>(null) } // the video that is copied
+    var part by remember { mutableFloatStateOf(0f) } // how much of it, or of all dates
     var problem by remember { mutableStateOf<String?>(null) }
     var choosing by remember { mutableStateOf<Int?>(null) } // the video for which a session is chosen
     var dating by remember { mutableStateOf<List<Int>?>(null) } // the videos for which a day is chosen
@@ -86,7 +89,7 @@ fun ImportScreen(uris: List<Uri>, sessions: List<Session>, library: Library, onD
         videos.forEach { entries[it] = entries[it].copy(takenAt = moveDays(entries[it].takenAt, from, day), session = session) }
     }
     LaunchedEffect(Unit) {
-        val videos = uris.mapNotNull { readVideo(context, it) }.sortedBy { it.takenAt }
+        val videos = uris.mapIndexedNotNull { i, uri -> readVideo(context, uri).also { part = (i + 1f) / uris.size } }.sortedBy { it.takenAt }
         entries += videos.map { Entry(it, it.takenAt, sessionFor(it.takenAt, sessions)?.id, Kind.ATTEMPT) }
         val unreadable = uris.size - videos.size
         if (unreadable > 0) problem = context.resources.getQuantityString(R.plurals.unreadable, unreadable, unreadable)
@@ -98,10 +101,11 @@ fun ImportScreen(uris: List<Uri>, sessions: List<Session>, library: Library, onD
         var last: Long? = null
         val failed = mutableListOf<Entry>()
         entries.toList().forEachIndexed { i, e ->
-            working = context.getString(R.string.importing, i + 1, entries.size)
+            part = 0f
+            working = i
             val id = e.session ?: created.getOrPut(dateOf(e.takenAt)) { library.newSession(e.takenAt) }
             try {
-                importVideo(context, e.video.copy(takenAt = e.takenAt), id, e.kind)
+                importVideo(context, e.video.copy(takenAt = e.takenAt), id, e.kind) { part = it }
                 last = id
             } catch (x: Exception) {
                 Log.e("Import", "copy", x)
@@ -120,7 +124,12 @@ fun ImportScreen(uris: List<Uri>, sessions: List<Session>, library: Library, onD
         Text(pluralStringResource(R.plurals.import_n, uris.size, uris.size), Modifier.padding(horizontal = 20.dp), style = MaterialTheme.typography.headlineLarge)
         Text(stringResource(R.string.sorted_by_day), Modifier.padding(horizontal = 20.dp, vertical = 6.dp), color = Dust)
         problem?.let { Text(it, Modifier.padding(horizontal = 20.dp, vertical = 6.dp), color = MaterialTheme.colorScheme.error) }
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        if (reading || working != null) Box(Modifier.weight(1f).padding(horizontal = 20.dp), Alignment.Center) {
+            // Most dates are read at once, and then nothing should flash up
+            var late by remember { mutableStateOf(!reading) }
+            LaunchedEffect(Unit) { delay(400); late = true }
+            if (late) Climbing(working ?: 0) { i -> if (i < (working ?: 0)) 1f else part }
+        } else LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             val groups = entries.indices.groupBy { groupOf(entries[it]) }.toSortedMap(compareBy({ it.day }, { it.session ?: Long.MAX_VALUE }))
             groups.forEach { (group, videos) ->
                 item(key = "$group") {
@@ -136,7 +145,7 @@ fun ImportScreen(uris: List<Uri>, sessions: List<Session>, library: Library, onD
             }
         }
         MainButton(
-            working ?: if (reading) stringResource(R.string.reading_dates) else stringResource(R.string.import_button),
+            working?.let { stringResource(R.string.importing, it + 1, entries.size) } ?: if (reading) stringResource(R.string.reading_dates) else stringResource(R.string.import_button),
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
             enabled = !reading && working == null && entries.isNotEmpty(),
         ) { problem = null; run() }

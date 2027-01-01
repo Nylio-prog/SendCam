@@ -1,10 +1,13 @@
 package com.nylio.sendcam.ui
 
 import android.net.Uri
+import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,6 +38,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -153,10 +157,15 @@ private fun SessionRow(session: Session, onClick: () -> Unit) {
 
 @Composable
 fun Thumb(clip: Clip, modifier: Modifier = Modifier, dim: Boolean = false, corner: Int = 8) {
-    val picture by produceState<android.graphics.Bitmap?>(null, clip.id) { value = loadThumb(clip) }
+    val shown = remember(clip.id) { Animatable(0f) }
+    val picture by produceState<android.graphics.Bitmap?>(null, clip.id) {
+        val asked = SystemClock.uptimeMillis()
+        value = loadThumb(clip)
+        if (SystemClock.uptimeMillis() - asked > 50) shown.animateTo(1f, tween(220)) else shown.snapTo(1f) // fades in, unless it was there already
+    }
     Box(modifier.clip(RoundedCornerShape(corner.dp)).background(Panel)) {
         picture?.let {
-            Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = if (dim) .55f else 1f)
+            Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = if (dim) .55f * shown.value else shown.value)
         }
     }
 }

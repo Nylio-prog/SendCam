@@ -29,12 +29,15 @@ import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.Effects
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
+import androidx.media3.transformer.ProgressHolder
 import androidx.media3.transformer.Transformer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -45,6 +48,7 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 private inline fun <T> retriever(block: (MediaMetadataRetriever) -> T): T {
@@ -98,11 +102,25 @@ private fun dateTaken(context: Context, uri: Uri): Long? = runCatching {
     }
 }.getOrNull()
 
-suspend fun importVideo(context: Context, video: VideoInfo, sessionId: Long, kind: Kind) = withContext(Dispatchers.IO) {
+/** onProgress: from 0 to 1, on another thread. */
+suspend fun importVideo(context: Context, video: VideoInfo, sessionId: Long, kind: Kind, onProgress: (Float) -> Unit = {}) = withContext(Dispatchers.IO) {
     val library = Library.get(context)
     val file = File(library.folder, "import_${System.nanoTime()}.mp4")
     try {
-        context.contentResolver.openInputStream(video.uri)!!.use { input -> file.outputStream().use { input.copyTo(it) } }
+        val size = runCatching { context.contentResolver.openAssetFileDescriptor(video.uri, "r")!!.use { it.length } }.getOrDefault(-1)
+        context.contentResolver.openInputStream(video.uri)!!.use { input ->
+            file.outputStream().use { output ->
+                val part = ByteArray(1 shl 18)
+                var copied = 0L
+                while (true) {
+                    val n = input.read(part)
+                    if (n < 0) break
+                    output.write(part, 0, n)
+                    copied += n
+                    onProgress(if (size > 0) min(1f, copied.toFloat() / size) else copied / (copied + 5e7f)) // not every app tells the size
+                }
+            }
+        }
         runCatching { makeThumb(file, video.durationMs / 2) }
         library.addClip(sessionId, file, video.takenAt, video.durationMs, 0, video.durationMs, kind, imported = true)
     } catch (e: Exception) {
@@ -111,9 +129,9 @@ suspend fun importVideo(context: Context, video: VideoInfo, sessionId: Long, kin
     }
 }
 
-/** Trims the clip, crops it to 4:5 and saves it in the gallery. Returns its address. */
+/** Trims the clip, crops it to 4:5 and saves it in the gallery. Returns its address. onProgress: from 0 to 1, on the main thread. */
 @OptIn(UnstableApi::class)
-suspend fun saveForInstagram(context: Context, clip: Clip): Uri {
+suspend fun saveForInstagram(context: Context, clip: Clip, onProgress: (Float) -> Unit = {}): Uri {
     clip.savedUri?.let { saved ->
         val uri = Uri.parse(saved)
         val exists = withContext(Dispatchers.IO) {
@@ -124,7 +142,7 @@ suspend fun saveForInstagram(context: Context, clip: Clip): Uri {
     val (width, height) = withContext(Dispatchers.IO) { uprightSize(clip.file) }
     val library = Library.get(context)
     val path = if (clip.follows) withContext(Dispatchers.IO) { CropPath.read(clip.path) } else null
-    return export(context, clip, if (path != null) followEffects(path, clip.trimStartMs) else cropEffects(width, height, clip.cropCenter), library.albums.value.instagram, INSTAGRAM_NAME) {
+    return export(context, clip, if (path != null) followEffects(path, clip.trimStartMs) else cropEffects(width, height, clip.cropCenter), library.albums.value.instagram, INSTAGRAM_NAME, onProgress) {
         library.setSaved(clip.id, it.toString())
     }
 }
@@ -159,7 +177,7 @@ internal fun sortCopies(context: Context, albums: Albums): Boolean = runCatching
 internal suspend fun updateCopy(
     context: Context, library: Library, clip: Clip,
     export: suspend (Context, Clip, String, suspend (Uri) -> Unit) -> Unit =
-        { c, it, folder, done -> export(c, it, emptyList(), folder, it.kind.fileName, done) },
+        { c, it, folder, done -> export(c, it, emptyList(), folder, it.kind.fileName, null, done) },
 ) {
     val album = library.albums.value.of(clip.kind)
     val old = clip.copyUri?.let(Uri::parse)
@@ -182,10 +200,21 @@ private fun inGallery(context: Context, uri: Uri) =
     context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns._ID), null, null, null)?.use { it.moveToFirst() } == true
 
 /** From the moment the video is in the gallery until [done] has run it can't be cancelled, so none is left behind. */
-private suspend fun export(context: Context, clip: Clip, effects: List<Effect>, album: String, name: String, done: suspend (Uri) -> Unit): Uri {
+@OptIn(UnstableApi::class)
+private suspend fun export(context: Context, clip: Clip, effects: List<Effect>, album: String, name: String, onProgress: ((Float) -> Unit)?, done: suspend (Uri) -> Unit): Uri {
     val out = File(context.cacheDir, "export_${name}_${clip.id}.mp4")
+    var running: Transformer? = null
     try {
-        withContext(Dispatchers.Main) { transform(context, clip, out, effects) }
+        withContext(Dispatchers.Main) {
+            val watch = onProgress?.let {
+                launch {
+                    val part = ProgressHolder()
+                    while (true) { delay(100); if (running?.getProgress(part) == Transformer.PROGRESS_STATE_AVAILABLE) it(part.progress / 100f) }
+                }
+            }
+            transform(context, clip, out, effects) { running = it }
+            watch?.cancel()
+        }
         return withContext(NonCancellable + Dispatchers.IO) { addToGallery(context, clip, out, album, name).also { done(it) } }
     } finally {
         out.delete()
@@ -296,7 +325,7 @@ private fun followEffects(path: CropPath, fromMs: Long): List<Effect> =
     listOf(FollowCrop(path, fromMs), Presentation.createForWidthAndHeight(1080, 1350, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP))
 
 @OptIn(UnstableApi::class)
-private suspend fun transform(context: Context, clip: Clip, out: File, effects: List<Effect>) =
+private suspend fun transform(context: Context, clip: Clip, out: File, effects: List<Effect>, onStart: (Transformer) -> Unit) =
     suspendCancellableCoroutine { done ->
         val item = MediaItem.Builder().setUri(Uri.fromFile(clip.file)).setClippingConfiguration(
             MediaItem.ClippingConfiguration.Builder().setStartPositionMs(clip.trimStartMs).setEndPositionMs(clip.trimEndMs).build(),
@@ -310,6 +339,7 @@ private suspend fun transform(context: Context, clip: Clip, out: File, effects: 
             })
             .build()
         transformer.start(EditedMediaItem.Builder(item).setEffects(Effects(emptyList(), effects)).setRemoveAudio(clip.muted).build(), out.path)
+        onStart(transformer)
         done.invokeOnCancellation {
             android.os.Handler(android.os.Looper.getMainLooper()).post { transformer.cancel() }
         }
