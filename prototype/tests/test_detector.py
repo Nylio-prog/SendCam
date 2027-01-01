@@ -62,6 +62,14 @@ def test_touching_the_top_is_no_send():
     assert play(*UP, (0.3, TOP), (2, FALLEN))[0].result == "attempt"
 
 
+def test_a_quick_top_is_a_send():
+    """Tops out and drops at once. Also when the phone is slow."""
+    (c,) = play(*UP, (0.5, TOP), (2, FALLEN))
+    assert c.result == "send" and abs(c.top_at - 8) < 0.01 and abs(c.end - 9) < 0.01  # the fall is not seen
+    frames = [[p] for s, p in (*UP, (0.6, TOP), (2, FALLEN)) for _ in range(round(s * 5))]
+    assert run([i / 5 for i in range(len(frames))], frames)[0].result == "send"
+
+
 def test_falling_while_reaching_for_the_last_hold_is_no_send():
     """Stable high up, but one hand was on the way to something higher."""
     reaching = person(0.3, 0.12, 0.18)

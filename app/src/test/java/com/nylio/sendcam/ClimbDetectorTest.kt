@@ -67,6 +67,13 @@ class ClimbDetectorTest {
 
     @Test fun touchingTheTopIsNoSend() = assertEquals(Result.ATTEMPT, play(*up, 0.3 to top, 2.0 to fallen).single().result)
 
+    @Test fun aQuickTopIsASend() {
+        val c = play(*up, 0.5 to top, 2.0 to fallen).single()
+        assertEquals(Result.SEND, c.result)
+        assertEquals(8.0, c.topAt, .01)
+        assertEquals("filmed until the landing, half a second after the climber was last seen", 9.0, c.end, .01)
+    }
+
     @Test fun fallingWhileReachingForTheLastHoldIsNoSend() {
         val reaching = Person(List(33) { if (it == 15 || it == 17 || it == 19) Pt(.5f, .08f) else top.points[it] })
         assertEquals(Result.ATTEMPT, play(*up, 2.0 to top, 0.3 to reaching, 2.0 to fallen).single().result)

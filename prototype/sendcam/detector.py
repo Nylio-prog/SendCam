@@ -51,7 +51,7 @@ class Config:
     lost: float = 4.0  # give up only after this long without seeing the climber
     sunk: float = 0.3  # hips this many torsos lower than when standing: sits or lies on the mat
     # send: two hands or feet (somebody can also finish hanging from the feet) stay at the highest place
-    hold: float = 0.7  # for this long,
+    hold: float = 0.4  # for this long (some top out and drop at once, but a hand that only slaps the hold is gone sooner),
     tall: float = 5.0  # this many torsos above the hips of the climber standing on the ground,
     top: float = 0.22  # or near the top of the picture, for low walls,
     reach: float = 0.5  # and none goes this many torsos higher in the last second there: that is a fall on the way up
@@ -71,8 +71,8 @@ class Climb:
     start: float
     end: float = None
     result: str = None  # "send", "attempt" or "lost"
-    top_at: float = None  # when two hands or feet reached their highest point
-    top_y: float = 1.0  # that point
+    top_at: float = None  # when two hands or feet came to the highest place where they stayed
+    top_y: float = 1.0  # that place
     ground_y: float = 1.0
     let_go: float = None  # when the climber left the top of a send, None if that was not seen
 
@@ -233,7 +233,7 @@ class Detector:
                 self.look = t + c.wait
                 self.since, self.came = start, self.ground  # as it was known then
                 self.still, self.climbed, self.reached = [], 0, 0
-                self.on, self.best = _Timer(c.gap), _Timer(c.gap)
+                self.on = _Timer(c.gap)
                 return "start"
             if not lifted:
                 self.low = t
@@ -278,10 +278,6 @@ class Detector:
             at = self._first_step(t)
             if at is not None:  # the ground at the wall, which is higher in the picture than where the climber came from
                 self.ground = (*self._stood(at), t)
-        # two hands or feet clearly higher than before, for a moment
-        if self.best.update(t, b.held < self.climb.top_y - 0.03) >= 0.3 - 1e-6:
-            self.climb.top_at, self.climb.top_y = self.best.since, b.held
-            self.best = _Timer(c.gap)
         if self.on.update(t, self._grounded(b)) >= c.on - 1e-6:
             return self._end(self.on.since, "attempt")
         return None
@@ -291,6 +287,7 @@ class Detector:
             self._wait(None if result == "lost" else (*self.ground[:3], t))
             return "cancel"
         k = self.climb
+        self._find_top()
         if self._topped():
             k.result, k.let_go = "send", self._let_go(result != "lost")
         return "end"
@@ -340,27 +337,34 @@ class Detector:
                         best, at = score, t
         return at
 
+    def _find_top(self):
+        """Looks back for the highest place where two hands or feet stayed, and when they came there."""
+        c, k = self.cfg, self.climb
+        on = [(t, b) for t, b in self.past if k.start <= t <= k.end]
+        for i, (t, _) in enumerate(on):
+            last = next((j for j in range(i + 2, len(on)) if on[j][0] - t >= c.hold - 0.05), None)
+            if last is None or on[last][0] - t > c.hold + c.gap:
+                continue
+            y = max(b.held for _, b in on[i:last + 1])
+            if k.top_at is None or y < k.top_y:
+                k.top_at, k.top_y = t, y
+        for t, b in reversed(on):
+            if k.top_at is not None and k.top_at - c.gap <= t < k.top_at and b.held <= k.top_y + c.leave * b.torso:
+                k.top_at = t
+
     def _topped(self):
         """Was the climber stable at the top of the route?"""
         c, k = self.cfg, self.climb
         on = [(t, b) for t, b in self.past if k.start <= t <= k.end]
-        best = None  # the highest place where two hands or feet stayed
-        for i, (t, _) in enumerate(on):
-            held = [(u, b.held) for u, b in on[i:i + 60] if u <= t + c.hold + 1e-6]
-            if len(held) < 3 or held[-1][0] - t < c.hold - 0.2 or k.end - t < c.hold:
-                continue
-            best = min(best or 1.0, max(y for _, y in held))
         torso = _middle([b.torso for _, b in on])
-        if best is None or (best >= c.top and self.ground[2] - best <= c.tall * torso):
+        if k.top_at is None or (k.top_y >= c.top and self.ground[2] - k.top_y <= c.tall * torso):
             return False
-        last = max(t for t, b in on if b.held <= best + c.leave * torso)
-        return best - min(b.high for t, b in on if last - c.settle <= t <= last) < c.reach * torso
+        last = max(t for t, b in on if b.held <= k.top_y + c.leave * torso)
+        return k.top_y - min(b.high for t, b in on if last - c.settle <= t <= last) < c.reach * torso
 
     def _let_go(self, landed):
         """The last moment with a hand or foot still at the top, or None if the climber was not seen leaving it."""
         k, last = self.climb, None
-        if k.top_at is None:
-            return None
         for t, b in self.past:
             if k.top_at <= t <= k.end:
                 if b.high < k.top_y + self.cfg.leave * b.torso:

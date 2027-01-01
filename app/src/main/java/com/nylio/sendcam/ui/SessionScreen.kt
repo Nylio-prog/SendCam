@@ -206,7 +206,7 @@ fun SessionScreen(
 
     if (changingDay) DayPicker(session.date, { changingDay = false }) { library.setDay(session, it); changingDay = false }
     saving?.let { SaveSheet(it) { saving = null; picked = emptySet() } }
-    sharing?.let { ShareSheet(it) { sharing = null; picked = emptySet() } }
+    sharing?.let { ShareSheet(it, library) { sharing = null; picked = emptySet() } }
     confirm?.let { what ->
         val all = what == "session"
         AlertDialog(

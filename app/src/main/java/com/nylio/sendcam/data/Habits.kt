@@ -26,11 +26,15 @@ data class Habits(
     fun trim(climb: Climb): Pair<Double, Double> = climb.start - before to when {
         climb.result != Result.SEND || climb.topAt.isNaN() -> climb.end + after
         climb.letGo.isNaN() -> min(climb.topAt + AFTER_TOP, climb.end + after) // not seen leaving the top
-        else -> maxOf(climb.letGo + afterTop, climb.topAt + 0.5)
+        else -> maxOf(climb.letGo + afterTop, climb.topAt + 0.5).let {
+            // Who drops from the top is shown landing, unless clips are to end before the climber lets go
+            if (it > climb.letGo && climb.end - climb.letGo < DROP) maxOf(it, climb.end + 0.5) else it
+        }
     }
 
     companion object {
         private const val AFTER_TOP = 4.0
+        private const val DROP = 1.5 // seconds to the ground: longer is climbing down
         private const val ENOUGH = 5 // choices before a habit changes
         private const val MOVED = 100 // ms: less is no choice of the user
         const val LAST = 20 // only these many choices count, so that it follows a new taste

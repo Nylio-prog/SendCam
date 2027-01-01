@@ -16,8 +16,8 @@ android {
         applicationId = "com.nylio.sendcam"
         minSdk = 29
         targetSdk = 35
-        versionCode = 27
-        versionName = "0.19.0"
+        versionCode = 28
+        versionName = "0.19.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += "arm64-v8a" }
     }

@@ -79,7 +79,7 @@ class PlayerScreensTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private val app = RuntimeEnvironment.getApplication()
 
-    /** The library as the next start of the app finds it. Waits for it, or it would still be loading in the next test. */
+    /** The library as the next start of the app finds it. Waits for it: two that load at once lock the database, and it would still be loading in the next test. */
     private fun restarted() = Library(app).also { while (it.sessions.value == null) Thread.sleep(5) }
 
     private fun show(content: @Composable () -> Unit) = rule.setContent { SendCamTheme { Surface { content() } } }
@@ -196,7 +196,7 @@ class PlayerScreensTest {
     }
 
     @Test fun playerScreen() {
-        val library = Library(app)
+        val library = restarted()
         val file = File(library.folder, "a.mp4").apply { writeText("video") }
         val id = library.addClip(library.newSession(), file, System.currentTimeMillis(), 24_000, 5000, 17_000, Kind.SEND)
         rule.mainClock.autoAdvance = false // the player never rests
@@ -220,7 +220,7 @@ class PlayerScreensTest {
     }
 
     @Test fun cropFollowsUntilItIsMovedByHand() {
-        val library = Library(app)
+        val library = restarted()
         val file = File(library.folder, "b.mp4").apply { writeText("video") }
         CropPath(1.25f, 0, List(240) { Pt(.5f, .65f - .0015f * it) }).write(File(library.folder, "b.path"))
         val id = library.addClip(library.newSession(), file, System.currentTimeMillis(), 24_000, 5000, 17_000, Kind.SEND)
@@ -249,7 +249,7 @@ class PlayerScreensTest {
     }
 
     @Test fun soundsCanBeTurnedOff() {
-        val library = Library(app)
+        val library = restarted()
         assertTrue(library.sounds.value && !library.follows.value)
         show { SettingsScreen(library) {} }
         rule.onNodeWithText("Sounds").performScrollTo().performClick()
@@ -258,7 +258,7 @@ class PlayerScreensTest {
     }
 
     @Test fun qualityCanBeChosen() {
-        val library = Library(app)
+        val library = restarted()
         assertEquals(Quality.FullHd, library.quality.value)
         var uhd by mutableStateOf(true)
         show { key(uhd) { SettingsScreen(library, { uhd }) {} } }
@@ -278,7 +278,7 @@ class PlayerScreensTest {
     }
 
     @Test fun minutesCanBeChosen() {
-        val library = Library(app)
+        val library = restarted()
         show { SettingsScreen(library) {} }
         rule.onNodeWithText("Keeps the last 2 min", substring = true).assertExists()
         rule.onNodeWithText("Missed climbs").performClick()
@@ -289,7 +289,7 @@ class PlayerScreensTest {
     }
 
     @Test fun albumsCanBeChosen() {
-        val library = Library(app)
+        val library = restarted()
         show { SettingsScreen(library) {} }
         listOf("SendCam Sends", "SendCam Good Tries", "SendCam Attempts", "SendCam Instagram").forEach { rule.onNodeWithText(it).assertExists() }
         picture("albums")

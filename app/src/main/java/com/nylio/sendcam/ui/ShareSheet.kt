@@ -41,7 +41,7 @@ import kotlin.math.min
 /** Opens the phone's list of apps with the trimmed clips, whole picture. The sheet only shows up if some have to be prepared first. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ShareSheet(clips: List<Clip>, prepare: suspend (Context, Clip, (Float) -> Unit) -> Uri = ::videoToShare, onClose: () -> Unit) {
+fun ShareSheet(clips: List<Clip>, library: Library, prepare: suspend (Context, Clip, (Float) -> Unit) -> Uri = ::videoToShare, onClose: () -> Unit) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val work = remember { clips }
@@ -49,7 +49,6 @@ fun ShareSheet(clips: List<Clip>, prepare: suspend (Context, Clip, (Float) -> Un
     var part by remember { mutableFloatStateOf(0f) }
     var waiting by remember { mutableStateOf(false) }
     DisposableEffect(Unit) {
-        val library = Library.get(context)
         library.saving = true
         onDispose { library.saving = false }
     }

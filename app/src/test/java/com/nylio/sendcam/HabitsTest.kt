@@ -60,6 +60,8 @@ class HabitsTest {
         val h = Habits()
         assertEquals(6.5 to 21.5, h.trim(climb(20.0, 15.0, result = Result.ATTEMPT)))
         assertEquals("1 s after letting go", 6.5 to 20.0, h.trim(climb(25.0, 15.0, 19.0)))
+        assertEquals("drops: the landing is shown", 6.5 to 20.75, h.trim(climb(20.25, 15.0, 19.0)))
+        assertEquals("the user wants it to end at the top", 18.0, Habits(afterTop = -1.0).trim(climb(20.25, 15.0, 19.0)).second, 0.0)
         assertEquals("not seen leaving the top", 6.5 to 19.0, h.trim(climb(25.0, 15.0)))
         assertEquals("the recording stopped at the top", 6.5 to 17.5, h.trim(climb(16.0, 15.0)))
         assertEquals("never before the top", 15.5, Habits(afterTop = -5.0).trim(climb(25.0, 15.0, 17.0)).second, 0.0)

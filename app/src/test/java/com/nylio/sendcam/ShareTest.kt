@@ -50,7 +50,7 @@ class ShareTest {
 
     @Before fun start() {
         gallery = Robolectric.buildContentProvider(FakeGallery::class.java).create(MediaStore.AUTHORITY).get()
-        library = Library(app)
+        library = Library(app).also { while (it.sessions.value == null) Thread.sleep(5) }
         val session = library.newSession()
         repeat(2) { i -> library.addClip(session, File(library.folder, "$i.mp4").apply { writeText("video") }, 1_798_800_000_000 + i * 60_000, 24_000, 5000, 17_000, Kind.SEND) }
     }
@@ -61,7 +61,7 @@ class ShareTest {
         runBlocking { assertTrue(library.setCopied(clip, "$it")) }
     }
     private fun share(clips: List<Clip>, prepare: (Clip) -> Uri) {
-        rule.setContent { SendCamTheme { Surface { ShareSheet(clips, { _, clip, _ -> prepare(clip) }) { closed = true } } } }
+        rule.setContent { SendCamTheme { Surface { ShareSheet(clips, library, { _, clip, _ -> prepare(clip) }) { closed = true } } } }
         rule.waitUntil(5000) { closed || runCatching { rule.onNodeWithText("Share").assertExists() }.isSuccess }
     }
 

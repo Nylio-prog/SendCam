@@ -15,8 +15,8 @@ class Climb(start: Double, val groundY: Double) {
         internal set
     var end = Double.NaN
     var result: Result? = null
-    var topAt = Double.NaN // when two hands or feet reached their highest point
-    var topY = 1.0 // that point
+    var topAt = Double.NaN // when two hands or feet came to the highest place where they stayed
+    var topY = 1.0 // that place
     var letGo = Double.NaN // when the climber left the top of a send, NaN if that was not seen
 }
 
@@ -50,7 +50,7 @@ data class DetectorConfig(
     val fallen: Double = 0.5,
     val lost: Double = 4.0,
     val sunk: Double = 0.3,
-    val hold: Double = 0.7,
+    val hold: Double = 0.4,
     val tall: Double = 5.0,
     val top: Double = 0.22,
     val reach: Double = 0.5,
@@ -125,7 +125,6 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
     private var low = Double.NaN // last time seen on the ground
     private var off = Timer(cfg.unseen)
     private var on = Timer()
-    private var best = Timer()
     private var climbed = 0
     private var reached = 0
     private var front = Timer() // somebody much larger is there
@@ -220,7 +219,6 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
                 climbed = 0
                 reached = 0
                 on = Timer()
-                best = Timer()
                 return Event.START
             }
             if (!lifted) low = t
@@ -260,11 +258,6 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
             // the ground at the wall, which is higher in the picture than where the climber came from
             firstStep(t)?.let { ground = stood(it).at(t) }
         }
-        if (best.update(t, b.held < c.topY - 0.03) >= 0.3 - 1e-6) { // two hands or feet clearly higher than before
-            c.topAt = best.since
-            c.topY = b.held
-            best = Timer()
-        }
         if (on.update(t, grounded(b)) >= cfg.on - 1e-6) return finish(on.since, Result.ATTEMPT)
         return null
     }
@@ -274,6 +267,7 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
             waitFor(if (result == Result.LOST) null else ground!!.at(t))
             return Event.CANCEL
         }
+        findTop()
         if (topped()) {
             climb!!.result = Result.SEND
             climb!!.letGo = letGo(result != Result.LOST)
@@ -353,25 +347,34 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
         )
     }
 
+    private fun onWall() = past.filter { it.first >= climb!!.start && it.first <= climb!!.end }
+
+    /** Looks back for the highest place where two hands or feet stayed, and when they came there. */
+    private fun findTop() {
+        val c = climb!!
+        val on = onWall()
+        for (i in on.indices) {
+            val t = on[i].first
+            val last = (i + 2 until on.size).firstOrNull { on[it].first - t >= cfg.hold - 0.05 } ?: break
+            if (on[last].first - t > cfg.hold + cfg.gap) continue
+            val y = on.subList(i, last + 1).maxOf { it.second.held }
+            if (c.topAt.isNaN() || y < c.topY) {
+                c.topAt = t
+                c.topY = y
+            }
+        }
+        for ((t, b) in on.asReversed()) if (t >= c.topAt - cfg.gap && t < c.topAt && b.held <= c.topY + cfg.leave * b.torso) c.topAt = t
+    }
+
     /** Was the climber stable at the top of the route? */
     private fun topped(): Boolean {
         val c = climb!!
-        val on = past.filter { it.first >= c.start && it.first <= c.end }
-        var best = Double.NaN // the highest place where two hands or feet stayed
-        for (i in on.indices) {
-            val t = on[i].first
-            if (c.end - t < cfg.hold) break
-            val held = on.subList(i, minOf(i + 60, on.size)).filter { it.first <= t + cfg.hold + 1e-6 }
-            if (held.size < 3 || held.last().first - t < cfg.hold - 0.2) continue
-            val y = held.maxOf { it.second.held }
-            if (best.isNaN() || y < best) best = y
-        }
-        if (best.isNaN()) return false
+        val on = onWall()
         val torso = middle(on.map { it.second }) { it.torso }
-        if (best >= cfg.top && ground!!.hip - best <= cfg.tall * torso) return false
+        if (c.topAt.isNaN() || (c.topY >= cfg.top && ground!!.hip - c.topY <= cfg.tall * torso)) return false
         // one that goes higher at the end was on the way to the next hold
-        val last = on.last { it.second.held <= best + cfg.leave * torso }.first
-        return best - on.filter { it.first >= last - cfg.settle && it.first <= last }.minOf { it.second.high } < cfg.reach * torso
+        val last = on.last { it.second.held <= c.topY + cfg.leave * torso }.first
+        return c.topY - on.filter { it.first >= last - cfg.settle && it.first <= last }.minOf { it.second.high } < cfg.reach * torso
     }
 
     private fun middle(of: List<Body>, what: (Body) -> Double) = of.map(what).sorted()[of.size / 2]
@@ -380,7 +383,6 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
     private fun letGo(landed: Boolean): Double {
         val c = climb!!
         var last = Double.NaN
-        if (c.topAt.isNaN()) return last
         for ((t, b) in past) if (t >= c.topAt && t <= c.end) {
             if (b.high < c.topY + cfg.leave * b.torso) last = t
             else if (t - last > cfg.gap) return last

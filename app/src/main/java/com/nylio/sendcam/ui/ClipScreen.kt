@@ -257,7 +257,7 @@ fun ClipScreen(clip: Clip, sessions: List<Session>, library: Library, onBack: ()
         }
     }
     if (saving) SaveSheet(listOf(clip)) { saving = false }
-    if (sharing) ShareSheet(listOf(clip)) { sharing = false }
+    if (sharing) ShareSheet(listOf(clip), library) { sharing = false }
     if (deleting) AlertDialog(
         { deleting = false }, title = { Text(stringResource(R.string.delete_clip_title)) },
         text = { Text(stringResource(R.string.copies_stay)) },
