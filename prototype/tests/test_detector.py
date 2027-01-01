@@ -1,4 +1,4 @@
-from sendcam.detector import FEET, run
+from sendcam.detector import FEET, Detector, run
 
 
 def person(hips, feet, hands, x=0.4, size=1.0):
@@ -72,7 +72,37 @@ def test_walking_to_the_wall_does_not_start():
 
 
 def test_hidden_climber_keeps_filming():
-    assert [c.result for c in play(*UP, (6, None), (1, MIDDLE), (2, TOP), (2, FALLEN))] == ["send"]
+    rest = (1, MIDDLE), (2, TOP), (2, FALLEN)
+    assert [c.result for c in play(*UP, (3, None), *rest)] == ["send"]
+    in_front = person(0.8, 0.3, 0.7, x=0.9, size=3)
+    assert [c.result for c in play(*UP, (6, in_front), *rest)] == ["send"]
+
+
+def test_nobody_there_is_not_filmed():
+    """Somebody far behind, where the climber was last seen, is not the climber."""
+    behind = person(0.66, 0.16, 0.65, x=0.5, size=0.35)
+    gone = [(0.5, None), (6, behind)] * 3
+    frames = [[p] if p else [] for s, p in (*UP, *gone) for _ in range(round(s * 10))]
+    d, end = Detector(), None
+    for i, people in enumerate(frames):
+        if d.step(i / 10, people) == "end": end = i / 10; break
+    assert end is not None and end < 8 + 4.2
+
+
+def test_send_of_a_small_climber_far_from_the_phone():
+    """The top is not near the top of the picture, but it is high for somebody of that size."""
+    s = 0.5
+    def at(hips, feet, hands): return person(hips, feet, hands, size=s)
+    (c,) = play((3, at(0.67, 0.16, 0.64)), (3, at(0.58, 0.1, 0.52)), (2, at(0.44, 0.12, 0.37)), (2, at(0.68, 0.16, 0.7)))
+    assert c.result == "send" and abs(c.start - 3) < 0.15
+    (c,) = play((3, at(0.67, 0.16, 0.64)), (3, at(0.58, 0.1, 0.52)), (2, at(0.52, 0.12, 0.45)), (2, at(0.68, 0.16, 0.7)))
+    assert c.result == "attempt"
+
+
+def test_reaching_for_a_higher_hold_is_no_send():
+    def reach(p, y):
+        p = list(p); p[15] = (p[15][0], y, 1.0); return p
+    assert play(*UP, (2, TOP), (0.5, reach(TOP, 0.11)), (2, FALLEN))[0].result == "attempt"
 
 
 def test_someone_else_on_the_wall_does_not_start():

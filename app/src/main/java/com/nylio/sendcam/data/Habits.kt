@@ -5,6 +5,7 @@ import com.nylio.sendcam.detect.Person
 import com.nylio.sendcam.detect.Result
 import java.io.File
 import java.util.zip.GZIPOutputStream
+import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -31,9 +32,14 @@ data class Habits(
     companion object {
         private const val AFTER_TOP = 4.0
         private const val ENOUGH = 5 // choices before a habit changes
+        private const val MOVED = 100 // ms: less is no choice of the user
         const val LAST = 20 // only these many choices count, so that it follows a new taste
 
-        /** Learned from the user's choices, newest first. Measured from what the climber did, not from the app's own trim. */
+        /**
+         * Learned from the user's choices, newest first. Measured from what the climber did, not from the app's own trim.
+         * Only the ends the user moved count: the others repeat what the app did, and would keep a wrong habit alive. Nor does a
+         * trim from the beginning of the file: then the start was found too late.
+         */
         fun learn(choices: List<Choice>): Habits {
             fun habit(usual: Double, least: Double, most: Double, ms: List<Long>): Double {
                 val last = ms.take(LAST).sorted()
@@ -41,10 +47,12 @@ data class Habits(
                 return ((last[(last.size - 1) / 2] + last[last.size / 2]) / 2000.0).coerceIn(least, most)
             }
             val usual = Habits()
+            val from = choices.filter { abs(it.fromMs - it.made.fromMs) > MOVED && it.fromMs > MOVED }
+            val to = choices.filter { abs(it.toMs - it.made.toMs) > MOVED }
             return Habits(
-                habit(usual.before, 0.0, 5.0, choices.map { it.made.startMs - it.fromMs }),
-                habit(usual.after, 0.0, 5.0, choices.filter { !it.isSend && it.made.result == Result.ATTEMPT }.map { it.toMs - it.made.endMs }),
-                habit(usual.afterTop, -5.0, 5.0, choices.filter { it.isSend && it.made.letGoMs != null }.map { it.toMs - it.made.letGoMs!! }),
+                habit(usual.before, 0.0, 3.0, from.map { it.made.startMs - it.fromMs }),
+                habit(usual.after, 0.0, 5.0, to.filter { !it.isSend && it.made.result == Result.ATTEMPT }.map { it.toMs - it.made.endMs }),
+                habit(usual.afterTop, -5.0, 5.0, to.filter { it.isSend && it.made.letGoMs != null }.map { it.toMs - it.made.letGoMs!! }),
             )
         }
     }

@@ -67,11 +67,12 @@ class HabitsTest {
 
     @Test fun learnsOnlyAfterFiveClipsAndFromTheLastOnes() {
         fun choices(n: Int, before: Long) = List(n) { Choice(made(false), 8000 - before, 21_500, false) }
-        assertEquals(Habits(), Habits.learn(choices(4, 3000)))
-        assertEquals(Habits(before = 3.0), Habits.learn(choices(5, 3000)))
-        assertEquals("one odd trim changes nothing", 3.0, Habits.learn(choices(1, 8000) + choices(5, 3000)).before, 0.0)
+        assertEquals(Habits(), Habits.learn(choices(4, 2500)))
+        assertEquals(Habits(before = 2.5), Habits.learn(choices(5, 2500)))
+        assertEquals("one odd trim changes nothing", 2.5, Habits.learn(choices(1, 7000) + choices(5, 2500)).before, 0.0)
         assertEquals("newest first", 1.0, Habits.learn(choices(20, 1000) + choices(300, 3000)).before, 0.0)
-        assertEquals("within limits", 5.0, Habits.learn(choices(9, 8000)).before, 0.0)
+        assertEquals("within limits", 3.0, Habits.learn(choices(9, 7000)).before, 0.0)
+        assertEquals("the start was found too late", Habits(), Habits.learn(choices(9, 8000)))
         assertEquals("within limits", 0.0, Habits.learn(choices(9, -4000)).before, 0.0)
     }
 
@@ -79,6 +80,7 @@ class HabitsTest {
         repeat(5) { trim(film(send = true), 5000, 18_000) } // 3 s before, and it stops 1 s before letting go
         assertEquals(Habits(before = 3.0, afterTop = -1.0), library.habits)
         repeat(5) { trim(film(), 5000, 20_500) }
+        repeat(20) { done(library.setSaved(film(), "content://x")) } // left as they are: nothing to learn
         assertEquals(Habits(before = 3.0, after = .5, afterTop = -1.0), library.habits)
         val again = Library(app) // the next start of the app
         while (again.habits == Habits()) Thread.sleep(5)

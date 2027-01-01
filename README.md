@@ -14,7 +14,7 @@ An Android app that films your boulder attempts by itself. Place your phone and 
 - **Zoom with chalky hands:** tap one big button for wide or 1×, hold it and slide sideways for anything up to 3×.
 - **The crop can follow you.** *Follow*, off by default, moves the 4:5 crop calmly along with the climber. In 4K it also zooms in a little, as long as the whole body fits. It can be turned on or off for each clip later, and moving the crop by hand turns it off. Imported videos and climbs saved with *Missed a climb?* keep a still crop.
 - **Soft sounds** when filming starts and when a climb is saved, one for a send and one for an attempt. They play in earbuds if there are any, and music goes on. They can be turned off.
-- **Guesses sends:** both hands near the top of the picture. After each climb, one tap corrects a wrong guess.
+- **Guesses sends:** both hands stay at the highest point of the climb, high above the ground. After each climb, one tap corrects a wrong guess.
 - **Sessions by date**, each with a tab for sends, one for good tries and one for attempts. *Good tries* are the ones worth keeping although they were no send: they are never deleted by themselves. Clips can be moved, trimmed again or deleted.
 - **Saves battery.** The screen goes dark after 30 seconds without a touch (can be turned off), and comes back with a tap or for a moment when a clip is saved. The models look at fewer pictures while you wait, and hardly at any while nothing moves.
 - **Keeps your zoom** for the next time.
@@ -33,8 +33,8 @@ Everything runs on the phone. Nothing is uploaded, clips are kept in the app's o
 1. The camera is encoded all the time, but only the last 11 seconds are kept in memory ([`Recorder.kt`](app/src/main/java/com/nylio/sendcam/camera/Recorder.kt)). The last 2 minutes go round in a temporary file of 128 MB per minute (384 MB in 4K) ([`Rewind.kt`](app/src/main/java/com/nylio/sendcam/camera/Rewind.kt)), which is deleted 10 minutes after the camera stops, or at the next start of the app.
 2. [RTMPose](https://github.com/open-mmlab/mmpose/tree/main/projects/rtmpose) (size m, 26 points) finds shoulders, hands, hips and feet 10 times per second, also when they are partly hidden. It needs to know where you are: a small person finder ([YOLOX](https://github.com/Megvii-BaseDetection/YOLOX) nano) says that once per second, and in between the app follows your movement ([`Tracker.kt`](app/src/main/java/com/nylio/sendcam/detect/Tracker.kt)).
 3. **Ground:** before each climb you stand still on straight legs in front of the wall. That shows where the ground is ([`ClimbDetector.kt`](app/src/main/java/com/nylio/sendcam/detect/ClimbDetector.kt)).
-4. **Start:** the feet leave that level. **End:** they are back on it. Then the app looks back at the whole climb for the first moment on the mat, because somebody who rolls over has the feet in the air again. If the hips never rose, or the hands never went up, it was only walking and the clip is dropped.
-5. **Send:** both hands in the top quarter of the picture for 0.7 s. This works because the whole route is framed. If the picture shows a lot of wall above the last hold, sends are saved as attempts. The moment you let go is the last one with a hand still at the top.
+4. **Start:** the feet leave that level. Walking up to the wall can look the same at first, as the feet also get higher in the picture, so this only starts the filming. After the climb, the app looks back for the moment that looks most like a first step onto the wall. It weighs 15 signs, such as how far the feet and hips go up and whether the body gets smaller in the picture. The weights are learned from labelled climbs (`learn_start.py`). **End:** the feet are back on the ground, or the climber is gone: 2 seconds after leaving at the side of the picture, 4 seconds anywhere else, 8 if somebody may stand in front. People far behind are not taken for the climber. Then the app looks back for the first moment on the mat, because somebody who rolls over has the feet in the air again. If the hips never rose, or the hands never went up, it was only walking and the clip is dropped.
+5. **Send:** both hands stay at the highest point for 0.7 s, at least 5 torso lengths above the hips of the climber standing on the ground, and no hand reaches for anything higher. This does not depend on the framing or the size of the climber. Sends of routes that end lower are only recognised when the last hold is near the top of the picture. The moment you let go is the last one with a hand still at the top.
 6. **Following:** with each clip, the app keeps where the middle of the crop is every 0.1 seconds ([`CropPath.kt`](app/src/main/java/com/nylio/sendcam/data/CropPath.kt)). It is worked out after the climb, so it can ignore small movements and begin to move just before the climber does.
 7. **Sounds:** when the phone's own speaker plays one, the microphone hears it too. For that moment, the sound of the moment before is repeated in the video ([`Cues.kt`](app/src/main/java/com/nylio/sendcam/camera/Cues.kt)).
 8. **Learning:** for each climb it films, the app keeps what it decided, what you changed, and the movements as numbers (at most 500 climbs, well under 100 KB for a minute, no pictures) ([`Habits.kt`](app/src/main/java/com/nylio/sendcam/data/Habits.kt)). They never leave the phone, unless you copy them to a computer to improve the detector (`tools/pull_moves.sh`, then `evaluate.py mine`). When you delete a clip, its movements are deleted too.
@@ -56,31 +56,36 @@ The detector is developed in Python on recorded poses (`prototype/`) and ported 
 
 ## Results so far
 
-One climber, compared with times annotated by eye on pictures 0.2 s apart: 10 raw recordings (7.4 minutes, 18 falls and 1 send, with waiting and walking around) and 4 clips trimmed for posting (3 of them full sends). The detector was developed on these recordings, so expect somewhat worse results elsewhere.
+Compared with times annotated by eye on pictures 0.2 s apart. The detector was developed on these recordings, so expect somewhat worse results elsewhere.
 
-| Poses found by | Climbs found | Extra clips | Wrong send or attempt |
-|---|---|---|---|
-| PC, all recordings | 23 of 23 | 1 | 0 |
+- *First recordings:* one climber, 10 raw recordings (7.4 minutes, 18 falls and 1 send, with waiting and walking around) and 4 clips trimmed for posting (3 of them full sends).
+- *A whole session* filmed with the app: two climbers of different size, 59 climbs, 5 of them sends, often loosely framed.
 
-One of the extra clips is a real try that was not annotated.
+| | Climbs found | Extra clips | Wrong send or attempt | Starts more than 0.5 s early / late | Ends more than 0.5 s off |
+|---|---|---|---|---|---|
+| First recordings | 23 of 23 | 1 | 0 | 0 / 0 | 0 |
+| Session, before version 0.18 | 56 of 59 | 5 | 1 | 15 / 6 | 7 |
+| Session, now | 56 of 59 | 3 | 0 | 3 / 2 | 3 |
 
-One start is more than 0.5 s off (0.7 s late), and no landing. While climbing, the climber is found in 99% of the pictures.
+The 3 climbs not found in the session had begun before their recording did. With weights learned from other recordings than the ones tested, 5 starts are early and 3 late.
+
+Filming went on for up to 25 seconds after the climber had left, because somebody far behind was taken for the climber. Now it is 5 seconds at most in this session, and mostly 2.
+
+While climbing, the climber is found in 99% of the pictures.
 
 Until version 0.12 the app used MediaPipe Pose, which found the climber in 94% of the pictures and had more trouble with hidden arms and legs: in a blind comparison of 24 pictures, RTMPose was better in 9, MediaPipe in 1.
 
-`stress.py` makes the recordings worse. With 40% of the pictures lost, nearly all climbs are still found. With the wall 20% smaller in the picture, 22 of 23 are found and one send becomes an attempt, because the top hold is then too far below the top of the picture: frame the route tightly.
+`stress.py` makes the recordings worse. With 40% of the pictures lost, nearly all climbs are still found. With the wall 30% smaller in the picture, 22 of 23 are found and no send is missed.
 
 On a Galaxy S23 the models take 60 to 95 ms per picture (median per recording, camera off), and the slowest 5% up to 240 ms. There are 100 ms per picture, and the detector still works with 5 pictures per second. With the poses found by the phone, all 19 climbs of the recordings are found, with one extra clip and no send taken for an attempt or the other way round. The speed while filming has not been measured yet.
 
-Looking at fewer pictures while waiting (`saving.py`) halves the work of the models in the parts of these recordings where nobody climbs, and finds the same 23 climbs, with the same extra one and none taken for the wrong kind. One end is then 1.3 s late instead of none. How much longer the battery lasts has not been measured yet.
+Looking at fewer pictures while waiting (`saving.py`) halves the work of the models in the parts of these recordings where nobody climbs, and finds the same 23 climbs, with none taken for the wrong kind. One start is then 3 s late, in a recording that begins just before the climb. In the session, one try of a second is missed. How much longer the battery lasts has not been measured yet.
 
 Known limits:
 
 - Other climbers passing in front of you have not been tested.
-- Only one recording shows a climber letting go of the top, so that moment is hardly tested.
-- Standing on a low foothold with straight legs before climbing can look like standing on the ground: 1 of 23 clips starts late. The missing seconds are in the file, and the trim handles bring them back.
-- Only 4 sends were tested.
-- In a first real session, climbs of a smaller climber and of loosely framed routes began or ended at the wrong moment, and tops were missed. This is the next step.
+- When the climber steps onto the wall, off again and on again, the clip begins at one of these moments. The seconds before are in the file, and the trim handles bring them back.
+- Only 9 sends were tested. In a gym with low walls, more sends may be taken for attempts, and with very high walls a try that ends with both hands on a hold far up may be taken for a send.
 
 ## Run the prototype
 
@@ -101,7 +106,7 @@ Videos, poses and models are git-ignored. `clips.json` and `data/raw.json` (loca
 
 ## Next steps
 
-1. Better detection for smaller climbers and loosely framed routes, with the recordings of real sessions: when a climb starts and ends, and the top. If that is not enough: optional marks for the start and the top hold.
+1. Test the detector in more sessions and other gyms. If that shows a need: optional marks for the start and the top hold.
 2. Measure the battery on the phone, then decide about the camera itself (fewer pictures while nobody is there) and the chip for AI models.
 3. Find the climbs in imported videos, instead of importing them as one clip. Now possible, as no holds need to be marked.
 

@@ -75,7 +75,27 @@ class ClimbDetectorTest {
     }
 
     @Test fun hiddenClimberKeepsFilming() {
-        assertEquals(Result.SEND, play(*up, 6.0 to null, 1.0 to middle, 2.0 to top, 2.0 to fallen).single().result)
+        val rest = arrayOf(1.0 to middle, 2.0 to top, 2.0 to fallen)
+        assertEquals(Result.SEND, play(*up, 3.0 to null, *rest).single().result)
+        assertEquals(Result.SEND, play(*up, 6.0 to person(.9f, .8f, .9f, .7f, .3f), *rest).single().result) // somebody stands in front
+    }
+
+    /** Somebody far behind, where the climber was last seen, is not the climber. */
+    @Test fun nobodyThereIsNotFilmed() {
+        val behind = person(.5f, .66f, .056f, .65f, .035f)
+        val frames = listOf(*up, 0.5 to null, 6.0 to behind, 0.5 to null, 6.0 to behind).flatMap { (s, p) -> List((s * 10).toInt()) { listOfNotNull(p) } }
+        val d = ClimbDetector()
+        val end = frames.indices.first { d.step(it / 10.0, frames[it]) == Event.END } / 10.0
+        assertTrue("$end", end < 8 + 4.2)
+    }
+
+    /** The top is not near the top of the picture, but it is high for somebody of that size. */
+    @Test fun sendOfASmallClimber() {
+        fun at(hips: Float, feet: Float, hands: Float) = person(.4f, hips, feet, hands, .05f)
+        val begin = arrayOf(3.0 to at(.67f, .08f, .64f), 3.0 to at(.58f, .05f, .52f))
+        val end = 2.0 to at(.68f, .08f, .7f)
+        assertEquals(Result.SEND, play(*begin, 2.0 to at(.44f, .06f, .37f), end).single().result)
+        assertEquals(Result.ATTEMPT, play(*begin, 2.0 to at(.52f, .06f, .45f), end).single().result)
     }
 
     @Test fun someoneElseOnTheWallDoesNotStart() = assertTrue(play(10.0 to middle, 5.0 to top, 5.0 to middle).isEmpty())

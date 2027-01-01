@@ -1,12 +1,13 @@
-"""Detector against recordings annotated by eye. Usage: python evaluate.py [rtm|phone|mine]
+"""Detector against recordings annotated by eye. Usage: python evaluate.py [rtm|phone|session|session-phone|mine]
 "phone" uses the poses found by the phone itself: run ReplayTest, then tools/pull_poses.sh.
+"session": a whole session with two climbers, labelled by eye (data/session.pkl). "session-phone": the same, poses of the phone.
 "mine": climbs filmed with the app (tools/pull_moves.sh), compared with what it decided then and the user's send or attempt.
 
 Raw recordings (data/raw.json) were annotated on frames 0.2 s apart: the last foot leaves the ground, the first
 contact with it.
 Clips trimmed for posting (clips.json) start just before the climb and end at the top.
 """
-import csv, glob, gzip, json, os, sys
+import csv, glob, gzip, json, os, pickle, sys
 import numpy as np
 from sendcam.detector import run
 
@@ -50,6 +51,11 @@ def load(model):
             if os.path.exists(path := f"../data/phone/{name[9:]}.csv"):
                 yield name[9:], *read_csv(path), [(*x, "attempt")[:3] for x in c["climbs"]]
         return
+    if model.startswith("session"):  # a whole session, labelled by hand: poses found by the PC ("session") or the phone ("session-phone")
+        for name, _, pc, phone, climbs in pickle.load(open("../data/session.pkl", "rb"))["recs"]:
+            if found := phone if model == "session-phone" else pc:
+                yield name, *found, [(start or 0.0, end, result) for start, end, result, _ in climbs]
+        return
     if model == "mine":
         for c in csv.DictReader(open("../data/moves/climbs.csv")):
             if os.path.exists(path := f"../data/moves/{c['climb']}.csv.gz"):
@@ -79,7 +85,7 @@ def main(model):
             left.remove(g); found += 1
             bad = want != "cut" and (g.result == "send") != (want == "send")
             wrong += bad; early += g.start < s - OFF; late += g.start > s + OFF
-            fell = len(name) > 2  # the clips stop at the top
+            fell = len(name) > 2 or model.startswith("session")  # the clips stop at the top
             ends += fell and abs(g.end - e) > OFF
             top = f", top at {g.top_at:.1f}, let go {g.let_go and round(g.let_go, 1)}" if g.result == "send" else ""
             print(f"   {s:5.1f}-{e:5.1f} {want:7s}  {g.start:5.1f}-{g.end:5.1f} {g.result}{top}{'  WRONG' if bad else ''}{f'  start {g.start - s:+.1f}' if abs(g.start - s) > OFF else ''}{f'  end {g.end - e:+.1f}' if fell and abs(g.end - e) > OFF else ''}")
