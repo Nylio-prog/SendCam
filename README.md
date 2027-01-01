@@ -2,9 +2,9 @@
 
 An Android app that films your boulder attempts by itself. Place your phone and climb. Each try is saved as its own clip, sorted into **sends** and **attempts**, and the sends of a session can be saved ready for an Instagram post.
 
-[![SendCam in 30 seconds: place your phone, climb, and every try is filmed, trimmed and sorted](docs/sendcam.webp)](docs/sendcam.mp4)
+https://github.com/user-attachments/assets/0ba18164-df68-49a6-895a-49f57b231f67
 
-[Watch it with sound](docs/sendcam.mp4) (30 seconds). The body outline, the send and the moving crop come from the app's own code, run on a stock video, and the screens are the real ones. The fall and the session are staged.
+The body outline, the send and the moving crop come from the app's own code, run on a stock video, and the screens are the real ones. The fall and the session are staged.
 
 ## What it does
 
