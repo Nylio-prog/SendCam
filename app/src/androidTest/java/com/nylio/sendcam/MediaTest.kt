@@ -29,7 +29,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 
-/** Needs files/media/original.mp4 in the app's folder: a video straight from the phone's camera, 6 s or longer. */
+/** Needs files/media/original.mp4 in the app's folder: a video straight from the phone's camera, 16 s or longer. */
 @RunWith(AndroidJUnit4::class)
 class MediaTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -42,10 +42,11 @@ class MediaTest {
         val session = library.newSession(info.takenAt)
         importVideo(context, info, session, Kind.SEND)
         val clip = library.sessions.filterNotNull().mapNotNull { all -> all.find { it.id == session }?.sends?.singleOrNull() }.first()
-        val trimmed = clip.copy(trimStartMs = 1500, trimEndMs = 5500)
+        val trimmed = clip.copy(trimStartMs = 1500, trimEndMs = 15500)
         val t = System.currentTimeMillis()
         val parts = mutableListOf<Float>()
         val saved = saveForInstagram(context, trimmed) { parts += it }
+        android.util.Log.i("MediaTest", "progress $parts")
         assertTrue("progress $parts", parts.size > 2 && parts == parts.sorted() && parts.last() > .5f)
         android.util.Log.i("MediaTest", "exported in ${System.currentTimeMillis() - t} ms")
         try {
@@ -57,7 +58,7 @@ class MediaTest {
                 // Phones store portrait video on its side with a rotation of 90.
                 val shown = if (int(MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION) % 180 == 0) stored else stored.second to stored.first
                 assertEquals(1080 to 1350, shown)
-                assertEquals(4000f, extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toFloat(), 150f)
+                assertEquals(14_000f, extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toFloat(), 150f)
                 release()
             }
         } finally {

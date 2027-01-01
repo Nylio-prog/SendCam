@@ -209,7 +209,8 @@ private suspend fun export(context: Context, clip: Clip, effects: List<Effect>, 
             val watch = onProgress?.let {
                 launch {
                     val part = ProgressHolder()
-                    while (true) { delay(100); if (running?.getProgress(part) == Transformer.PROGRESS_STATE_AVAILABLE) it(part.progress / 100f) }
+                    val whole = clip.durationMs.toFloat() / (clip.trimEndMs - clip.trimStartMs).coerceAtLeast(1) // media3 counts from the whole file, not from the trim
+                    while (true) { delay(100); if (running?.getProgress(part) == Transformer.PROGRESS_STATE_AVAILABLE) it(min(1f, part.progress / 100f * whole)) }
                 }
             }
             transform(context, clip, out, effects) { running = it }
