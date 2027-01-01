@@ -30,8 +30,8 @@ import androidx.compose.ui.unit.dp
 import com.nylio.sendcam.R
 import com.nylio.sendcam.data.ATTEMPTS_ALBUM
 import com.nylio.sendcam.data.Albums
-import com.nylio.sendcam.data.DEFAULT_ALBUM
 import com.nylio.sendcam.data.GOOD_ALBUM
+import com.nylio.sendcam.data.INSTAGRAM_ALBUM
 import com.nylio.sendcam.data.SENDS_ALBUM
 
 /** usual: where they go unless the user chooses another album. */
@@ -39,7 +39,7 @@ enum class Copies(@StringRes val title: Int, val usual: String, val album: (Albu
     Sends(R.string.sends, SENDS_ALBUM, { it.sends }, { all, album -> all.copy(sends = album) }),
     Good(R.string.good_tries, GOOD_ALBUM, { it.good }, { all, album -> all.copy(good = album) }),
     Attempts(R.string.attempts, ATTEMPTS_ALBUM, { it.attempts }, { all, album -> all.copy(attempts = album) }),
-    Instagram(R.string.saved_for_instagram, DEFAULT_ALBUM, { it.instagram }, { all, album -> all.copy(instagram = album ?: DEFAULT_ALBUM) }),
+    Instagram(R.string.saved_for_instagram, INSTAGRAM_ALBUM, { it.instagram }, { all, album -> all.copy(instagram = album ?: INSTAGRAM_ALBUM) }),
 }
 
 private const val STORAGE = "com.android.externalstorage.documents"

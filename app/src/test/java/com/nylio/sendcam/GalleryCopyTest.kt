@@ -108,7 +108,7 @@ class GalleryCopyTest {
         assertNotNull(app.getSystemService(JobScheduler::class.java).getPendingJob(2))
         assertFalse(copyAll())
         assertEquals("sends can be backed up without the attempts", listOf("Movies/SendCam Sends", "Movies/SendCam Attempts"), albums)
-        assertEquals("Movies/SendCam", library.albums.value.instagram)
+        assertEquals("Movies/SendCam Instagram", library.albums.value.instagram)
     }
 
     @Test fun notCopyingIsRemembered() {
@@ -287,12 +287,12 @@ class GalleryCopyTest {
         runBlocking { library.sorting.join() }
         fun old(vararg settings: Pair<String, String>) = app.getSharedPreferences("settings", 0).edit().clear().apply { settings.forEach { putString(it.first, it.second) } }.commit()
         fun put(vararg names: String) = names.forEachIndexed { i, name -> gallery.videos[i + 1L] = "Movies/SendCam"; gallery.names[i + 1L] = name }
-        put("Send_1.mp4", "Attempt_1.mp4", "GoodTry_1.mp4", "SendCam_1.mp4")
-        val sorted = listOf("Movies/SendCam Sends", "Movies/SendCam Attempts", "Movies/SendCam Good Tries", "Movies/SendCam")
-        old("album_sends" to "Movies/SendCam", "album_attempts" to "Movies/SendCam") // saved together with another album
+        put("Send_1.mp4", "Attempt_1.mp4", "GoodTry_1.mp4", "SendCam_1.mp4", "mine.mp4")
+        val sorted = listOf("Movies/SendCam Sends", "Movies/SendCam Attempts", "Movies/SendCam Good Tries", "Movies/SendCam Instagram", "Movies/SendCam")
+        old("album_sends" to "Movies/SendCam", "album_attempts" to "Movies/SendCam", "album_instagram" to "Movies/SendCam") // saved together with another album
         gallery.full = true
         restarted().let { runBlocking { it.sorting.join() }; assertEquals(Albums(), it.albums.value) }
-        assertEquals(List(4) { "Movies/SendCam" }, albums)
+        assertEquals(List(5) { "Movies/SendCam" }, albums)
         gallery.full = false
         runBlocking { restarted().sorting.join() } // tries again
         assertEquals(sorted, albums)

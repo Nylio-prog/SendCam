@@ -291,7 +291,7 @@ class PlayerScreensTest {
     @Test fun albumsCanBeChosen() {
         val library = Library(app)
         show { SettingsScreen(library) {} }
-        listOf("SendCam Sends", "SendCam Good Tries", "SendCam Attempts", "SendCam").forEach { rule.onNodeWithText(it).assertExists() }
+        listOf("SendCam Sends", "SendCam Good Tries", "SendCam Attempts", "SendCam Instagram").forEach { rule.onNodeWithText(it).assertExists() }
         picture("albums")
         rule.onNodeWithText("Attempts").performScrollTo().performClick()
         rule.onNode(hasText("SendCam Attempts") and isSelectable()).assertIsSelected()

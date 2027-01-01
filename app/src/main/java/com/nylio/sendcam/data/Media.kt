@@ -124,29 +124,33 @@ suspend fun saveForInstagram(context: Context, clip: Clip): Uri {
     val (width, height) = withContext(Dispatchers.IO) { uprightSize(clip.file) }
     val library = Library.get(context)
     val path = if (clip.follows) withContext(Dispatchers.IO) { CropPath.read(clip.path) } else null
-    return export(context, clip, if (path != null) followEffects(path, clip.trimStartMs) else cropEffects(width, height, clip.cropCenter), library.albums.value.instagram, "SendCam") {
+    return export(context, clip, if (path != null) followEffects(path, clip.trimStartMs) else cropEffects(width, height, clip.cropCenter), library.albums.value.instagram, INSTAGRAM_NAME) {
         library.setSaved(clip.id, it.toString())
     }
 }
 
-/** How the names of the full copies of this kind begin. The ones for Instagram begin with "SendCam". */
+/** How the names of the copies for Instagram begin, and of the full copies of each kind. */
+private const val INSTAGRAM_NAME = "SendCam"
 private val Kind.fileName get() = when (this) { Kind.SEND -> "Send"; Kind.GOOD -> "GoodTry"; Kind.ATTEMPT -> "Attempt" }
 
 /**
- * Moves the full copies in the old common album to the new albums of their kinds, also those of deleted clips. A kind for which
- * the user chose an album stays. The videos keep their addresses. False if some could not be moved.
+ * Moves the copies in the old common album to their own albums, also those of deleted clips. Those for which the user chose
+ * an album stay. The videos keep their addresses. False if some could not be moved.
  */
 internal fun sortCopies(context: Context, albums: Albums): Boolean = runCatching {
     val resolver = context.contentResolver
     val all = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
     val copies = resolver.query(
-        all, arrayOf(MediaStore.Video.Media._ID, MediaStore.Video.Media.DISPLAY_NAME), "${MediaStore.Video.Media.RELATIVE_PATH}=?", arrayOf("$DEFAULT_ALBUM/"), null,
+        all, arrayOf(MediaStore.Video.Media._ID, MediaStore.Video.Media.DISPLAY_NAME), "${MediaStore.Video.Media.RELATIVE_PATH}=?", arrayOf("$OLD_ALBUM/"), null,
     )!!.use { c -> buildList { while (c.moveToNext()) add(c.getLong(0) to c.getString(1)) } }
     copies.map { (id, name) ->
-        val kind = Kind.entries.find { name.startsWith(it.fileName + "_") }
-        val album = kind?.let(albums::of)
-        if (album == null || album != Albums().of(kind)) return@map true
-        runCatching { resolver.update(ContentUris.withAppendedId(all, id), ContentValues().apply { put(MediaStore.Video.Media.RELATIVE_PATH, album) }, null, null) }
+        val album: (Albums) -> String? = if (name.startsWith(INSTAGRAM_NAME + "_")) Albums::instagram else {
+            val kind = Kind.entries.find { name.startsWith(it.fileName + "_") } ?: return@map true
+            { it.of(kind) }
+        }
+        val to = album(albums)
+        if (to == null || to != album(Albums())) return@map true
+        runCatching { resolver.update(ContentUris.withAppendedId(all, id), ContentValues().apply { put(MediaStore.Video.Media.RELATIVE_PATH, to) }, null, null) }
             .onFailure { Log.e("Media", "move $name", it) }.isSuccess
     }.all { it }
 }.onFailure { Log.e("Media", "sort copies", it) }.getOrDefault(false)
