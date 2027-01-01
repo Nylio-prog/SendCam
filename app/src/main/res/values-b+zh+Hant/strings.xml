@@ -191,6 +191,8 @@
     <string name="move_to_good">移到好嘗試</string>
     <string name="save_as_good">儲存為好嘗試</string>
     <string name="no_good">還沒有好嘗試。把想保留的嘗試移到這裡。</string>
+    <string name="phone_mic">手機麥克風</string>
+    <string name="phone_mic_text">即使連接了耳機，拍攝時也一律使用</string>
     <string name="dim_screen">調暗螢幕</string>
     <string name="dim_screen_text">相機開啟時省電。點一下即可重新看到畫面。</string>
     <string name="tap_to_see">點一下查看相機畫面</string>

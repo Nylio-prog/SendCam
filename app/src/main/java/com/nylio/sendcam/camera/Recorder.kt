@@ -13,7 +13,9 @@ import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.params.OutputConfiguration
 import android.hardware.camera2.params.SessionConfiguration
+import android.media.AudioDeviceInfo
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.Image
 import android.media.ImageReader
@@ -50,6 +52,7 @@ class Recorder(
     private val onPicture: (Shot) -> Unit, // about 10 per second, on the analysis thread
     private val rewindMinutes: Int = Rewind.DEFAULT_MINUTES,
     private val quality: Quality = Quality.FullHd,
+    private val phoneMic: Boolean = false, // else Android chooses the microphone
     private val onError: (Int) -> Unit,
 ) {
     private val cameraThread = HandlerThread("camera").apply { start() }
@@ -324,6 +327,8 @@ class Recorder(
             var codec: MediaCodec? = null
             try {
                 mic = AudioRecord(MediaRecorder.AudioSource.CAMCORDER, rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, size * 2)
+                // Before it starts, so that the microphone of earbuds is never opened
+                if (phoneMic && !mic.setPreferredDevice(phoneMicrophone(context))) Log.w(TAG, "Android chooses the microphone")
                 codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC).apply {
                     configure(
                         MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, rate, 1).apply {
@@ -336,6 +341,7 @@ class Recorder(
                     start()
                 }
                 mic.startRecording()
+                Log.i(TAG, "microphone type ${mic.routedDevice?.type}") // 15 is the phone's own
                 val pcm = ByteArray(2048)
                 val info = MediaCodec.BufferInfo()
                 var nextUs = 0L
@@ -382,6 +388,10 @@ class Recorder(
         const val BUFFER_US = 11_000_000L
     }
 }
+
+/** The phone's own microphone, whatever is connected to it. */
+fun phoneMicrophone(context: Context): AudioDeviceInfo? = context.getSystemService(AudioManager::class.java)
+    .getDevices(AudioManager.GET_DEVICES_INPUTS).find { it.type == AudioDeviceInfo.TYPE_BUILTIN_MIC }
 
 /** Camera picture (YUV, sideways) to an upright bitmap. */
 fun uprightBitmap(image: Image, rotation: Int): Bitmap {

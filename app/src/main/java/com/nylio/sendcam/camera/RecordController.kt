@@ -54,7 +54,7 @@ class RecordController(
 ) {
     private val library = Library.get(context)
     private val quality = library.quality.value
-    private val recorder = Recorder(context, ::onPicture, library.rewindMinutes.value, quality) { message -> _state.update { it.copy(error = message) } }
+    private val recorder = Recorder(context, ::onPicture, library.rewindMinutes.value, quality, library.phoneMic.value) { message -> _state.update { it.copy(error = message) } }
     private val _state = MutableStateFlow(RecordState())
     val state: StateFlow<RecordState> = _state
     private val cues = Cues(context)

@@ -191,6 +191,8 @@
     <string name="move_to_good">좋은 시도로 이동</string>
     <string name="save_as_good">좋은 시도로 저장</string>
     <string name="no_good">아직 좋은 시도가 없어요. 남기고 싶은 시도를 여기로 옮기세요.</string>
+    <string name="phone_mic">휴대전화 마이크</string>
+    <string name="phone_mic_text">이어폰이 연결되어 있어도 촬영할 때 항상 사용해요</string>
     <string name="dim_screen">화면 어둡게</string>
     <string name="dim_screen_text">카메라를 쓰는 동안 배터리를 아껴요. 탭하면 화면이 다시 보여요.</string>
     <string name="tap_to_see">탭하면 카메라가 보여요</string>

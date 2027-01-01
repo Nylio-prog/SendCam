@@ -205,6 +205,8 @@
     <string name="move_to_good">Naar goede pogingen</string>
     <string name="save_as_good">Opslaan als goede poging</string>
     <string name="no_good">Nog geen goede pogingen. Verplaats pogingen die je wilt bewaren hierheen.</string>
+    <string name="phone_mic">Telefoonmicrofoon</string>
+    <string name="phone_mic_text">Altijd gebruikt bij het filmen, ook met oordopjes verbonden</string>
     <string name="dim_screen">Scherm dimmen</string>
     <string name="dim_screen_text">Bespaart batterij als de camera aanstaat. Tik om het beeld weer te zien.</string>
     <string name="tap_to_see">Tik om de camera te zien</string>

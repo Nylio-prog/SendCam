@@ -191,6 +191,8 @@
     <string name="move_to_good">İyi denemelere taşı</string>
     <string name="save_as_good">İyi deneme olarak kaydet</string>
     <string name="no_good">Henüz iyi deneme yok. Saklamak istediğin denemeleri buraya taşı.</string>
+    <string name="phone_mic">Telefon mikrofonu</string>
+    <string name="phone_mic_text">Kulaklık bağlıyken bile çekimde hep bu kullanılır</string>
     <string name="dim_screen">Ekranı karart</string>
     <string name="dim_screen_text">Kamera açıkken pilden tasarruf eder. Görüntüyü yeniden görmek için dokun.</string>
     <string name="tap_to_see">Kamerayı görmek için dokun</string>

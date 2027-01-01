@@ -205,6 +205,8 @@
     <string name="move_to_good">Zu den guten Trys</string>
     <string name="save_as_good">Als guten Try speichern</string>
     <string name="no_good">Noch keine guten Trys. Verschiebe Versuche hierher, die du behalten willst.</string>
+    <string name="phone_mic">Telefonmikrofon</string>
+    <string name="phone_mic_text">Immer für Aufnahmen verwenden, auch mit verbundenen Ohrhörern</string>
     <string name="dim_screen">Bildschirm abdunkeln</string>
     <string name="dim_screen_text">Spart Akku, während die Kamera läuft. Tippe, um das Bild wieder zu sehen.</string>
     <string name="tap_to_see">Tippe, um das Bild zu sehen</string>

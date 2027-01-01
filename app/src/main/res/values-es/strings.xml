@@ -205,6 +205,8 @@
     <string name="move_to_good">Mover a buenos intentos</string>
     <string name="save_as_good">Guardar como buen intento</string>
     <string name="no_good">Aún no hay buenos intentos. Mueve aquí los intentos que quieras conservar.</string>
+    <string name="phone_mic">Micrófono del teléfono</string>
+    <string name="phone_mic_text">Se usa siempre al grabar, incluso con auriculares conectados</string>
     <string name="dim_screen">Oscurecer la pantalla</string>
     <string name="dim_screen_text">Ahorra batería con la cámara encendida. Toca para volver a ver la imagen.</string>
     <string name="tap_to_see">Toca para ver la cámara</string>

@@ -195,6 +195,16 @@ class Library internal constructor(context: Context) {
         _sounds.value = on
     }
 
+    private val _phoneMic = MutableStateFlow(settings.getBoolean(PHONE_MIC, false))
+
+    /** Always film with the phone's own microphone. Otherwise Android chooses it, which can change the mode of earbuds. */
+    val phoneMic: StateFlow<Boolean> = _phoneMic
+
+    fun setPhoneMic(on: Boolean) {
+        settings.edit().putBoolean(PHONE_MIC, on).apply()
+        _phoneMic.value = on
+    }
+
     /** How the user likes clips trimmed, learned from the ones they changed. */
     @Volatile var habits = Habits()
         private set
@@ -536,6 +546,7 @@ class Library internal constructor(context: Context) {
         private const val REWIND = "rewind_minutes"
         private const val FOLLOW = "follow"
         private const val SOUNDS = "sounds"
+        private const val PHONE_MIC = "phone_mic"
         private const val ZOOM = "zoom"
         private const val DIMS = "dim_screen"
         private const val SENDS = "album_sends"

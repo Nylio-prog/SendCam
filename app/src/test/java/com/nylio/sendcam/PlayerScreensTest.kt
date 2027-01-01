@@ -257,6 +257,15 @@ class PlayerScreensTest {
         restarted().let { assertFalse(it.sounds.value); assertTrue(it.follows.value) }
     }
 
+    @Test fun phoneMicrophoneCanBeChosen() {
+        val library = restarted()
+        assertFalse("Android chooses by default", library.phoneMic.value)
+        show { SettingsScreen(library) {} }
+        rule.onNodeWithText("Phone microphone").performScrollTo().performClick()
+        picture("settings_microphone")
+        assertTrue(restarted().phoneMic.value)
+    }
+
     @Test fun qualityCanBeChosen() {
         val library = restarted()
         assertEquals(Quality.FullHd, library.quality.value)
@@ -300,10 +309,10 @@ class PlayerScreensTest {
         assertEquals(null, library.albums.value.attempts)
         assertEquals("Movies/SendCam Sends", library.albums.value.sends)
         rule.onNodeWithText("Not copied").assertExists()
-        rule.onNodeWithText("For Instagram").performClick()
+        rule.onNodeWithText("For Instagram").performScrollTo().performClick()
         assertEquals(0, rule.onAllNodesWithText("Don't copy").fetchSemanticsNodes().size)
         rule.onNodeWithText("Cancel").performClick()
-        rule.onNodeWithText("Attempts").performClick()
+        rule.onNodeWithText("Attempts").performScrollTo().performClick()
         rule.onNode(hasText("SendCam Attempts") and isSelectable()).performClick()
         assertEquals("Movies/SendCam Attempts", library.albums.value.attempts)
     }

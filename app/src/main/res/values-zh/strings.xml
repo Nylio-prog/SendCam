@@ -191,6 +191,8 @@
     <string name="move_to_good">移到好尝试</string>
     <string name="save_as_good">保存为好尝试</string>
     <string name="no_good">还没有好尝试。把想保留的尝试移到这里。</string>
+    <string name="phone_mic">手机麦克风</string>
+    <string name="phone_mic_text">即使连接了耳机，拍摄时也始终使用</string>
     <string name="dim_screen">调暗屏幕</string>
     <string name="dim_screen_text">相机开启时省电。点按即可重新看到画面。</string>
     <string name="tap_to_see">点按查看相机画面</string>

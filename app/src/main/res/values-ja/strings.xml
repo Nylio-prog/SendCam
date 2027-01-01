@@ -191,6 +191,8 @@
     <string name="move_to_good">好トライへ移動</string>
     <string name="save_as_good">好トライとして保存</string>
     <string name="no_good">好トライはまだありません。残したいトライをここへ移動してください。</string>
+    <string name="phone_mic">スマートフォンのマイク</string>
+    <string name="phone_mic_text">イヤホンの接続中も、撮影には常にこのマイクを使います</string>
     <string name="dim_screen">画面を暗くする</string>
     <string name="dim_screen_text">カメラの使用中、バッテリーを節約します。タップすると映像に戻ります。</string>
     <string name="tap_to_see">タップしてカメラを表示</string>

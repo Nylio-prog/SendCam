@@ -205,6 +205,8 @@
     <string name="move_to_good">Mover para boas tentativas</string>
     <string name="save_as_good">Salvar como boa tentativa</string>
     <string name="no_good">Nenhuma boa tentativa ainda. Mova para cá as tentativas que quer manter.</string>
+    <string name="phone_mic">Microfone do celular</string>
+    <string name="phone_mic_text">Sempre usado para filmar, mesmo com fones conectados</string>
     <string name="dim_screen">Escurecer a tela</string>
     <string name="dim_screen_text">Economiza bateria com a câmera ligada. Toque para ver a imagem de novo.</string>
     <string name="tap_to_see">Toque para ver a câmera</string>

@@ -215,6 +215,8 @@
     <string name="move_to_good">Do dobrych prób</string>
     <string name="save_as_good">Zapisz jako dobrą próbę</string>
     <string name="no_good">Nie ma jeszcze dobrych prób. Przenieś tu próby, które chcesz zachować.</string>
+    <string name="phone_mic">Mikrofon telefonu</string>
+    <string name="phone_mic_text">Zawsze używany do nagrywania, nawet z podłączonymi słuchawkami</string>
     <string name="dim_screen">Przyciemniaj ekran</string>
     <string name="dim_screen_text">Oszczędza baterię, gdy kamera działa. Dotknij, aby znów zobaczyć obraz.</string>
     <string name="tap_to_see">Dotknij, aby zobaczyć obraz</string>

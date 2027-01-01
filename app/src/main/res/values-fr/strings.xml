@@ -205,6 +205,8 @@
     <string name="move_to_good">Vers les bons essais</string>
     <string name="save_as_good">Enregistrer en bon essai</string>
     <string name="no_good">Aucun bon essai. Déplacez ici les essais que vous voulez garder.</string>
+    <string name="phone_mic">Micro du téléphone</string>
+    <string name="phone_mic_text">Toujours utilisé pour filmer, même avec des écouteurs connectés</string>
     <string name="dim_screen">Assombrir l’écran</string>
     <string name="dim_screen_text">Économise la batterie quand la caméra tourne. Touchez pour revoir l’image.</string>
     <string name="tap_to_see">Touchez pour voir la caméra</string>

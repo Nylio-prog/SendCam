@@ -92,6 +92,8 @@ fun SettingsScreen(library: Library, uhd: suspend (Context) -> Boolean = { withC
         }
         val sounds by library.sounds.collectAsState()
         SwitchRow(stringResource(R.string.sounds), stringResource(R.string.sounds_text), sounds, library::setSounds)
+        val phoneMic by library.phoneMic.collectAsState()
+        SwitchRow(stringResource(R.string.phone_mic), stringResource(R.string.phone_mic_text), phoneMic, library::setPhoneMic)
         val dims by library.dims.collectAsState()
         SwitchRow(stringResource(R.string.dim_screen), stringResource(R.string.dim_screen_text), dims, library::setDims)
         Text(stringResource(R.string.gallery_albums), Modifier.padding(start = 20.dp, top = 36.dp, bottom = 4.dp), style = MaterialTheme.typography.headlineSmall)

@@ -206,6 +206,8 @@
     <string name="move_to_good">В «Почти»</string>
     <string name="save_as_good">Сохранить в «Почти»</string>
     <string name="no_good">Здесь пока пусто. Перенесите сюда попытки, которые хотите сохранить.</string>
+    <string name="phone_mic">Микрофон телефона</string>
+    <string name="phone_mic_text">Всегда используется для съёмки, даже с подключёнными наушниками</string>
     <string name="dim_screen">Затемнять экран</string>
     <string name="dim_screen_text">Экономит заряд, пока работает камера. Коснитесь, чтобы снова увидеть картинку.</string>
     <string name="tap_to_see">Коснитесь, чтобы увидеть картинку</string>

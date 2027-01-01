@@ -30,6 +30,8 @@ import org.junit.runner.RunWith
 class RecorderTest {
     @Test fun fullHd() = clipStartsBeforeItWasAskedFor(Quality.FullHd)
 
+    @Test fun phoneMicrophone() = clipStartsBeforeItWasAskedFor(Quality.FullHd, phoneMic = true)
+
     @Test fun uhd() {
         val able = canFilm(InstrumentationRegistry.getInstrumentation().targetContext, Quality.Uhd)
         android.util.Log.i("RecorderTest", "4K: $able")
@@ -37,14 +39,14 @@ class RecorderTest {
         clipStartsBeforeItWasAskedFor(Quality.Uhd)
     }
 
-    private fun clipStartsBeforeItWasAskedFor(quality: Quality) {
+    private fun clipStartsBeforeItWasAskedFor(quality: Quality, phoneMic: Boolean = false) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val context = instrumentation.targetContext
         // Android only gives the camera to an app that is on screen.
         val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         val lateBy = Collections.synchronizedList(mutableListOf<Double>())
         var error: Int? = null
-        val recorder = Recorder(context, { shot -> lateBy += System.nanoTime() / 1e9 - shot.t }, quality = quality) { error = it }
+        val recorder = Recorder(context, { shot -> lateBy += System.nanoTime() / 1e9 - shot.t }, quality = quality, phoneMic = phoneMic) { error = it }
         val texture = SurfaceTexture(0).apply { setDefaultBufferSize(1920, 1080); detachFromGLContext() }
         val file = File(context.cacheDir, "recorder_test.mp4")
         try {

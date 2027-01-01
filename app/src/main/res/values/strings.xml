@@ -205,6 +205,8 @@
     <string name="move_to_good">Move to good tries</string>
     <string name="save_as_good">Save as good try</string>
     <string name="no_good">No good tries yet. Move the attempts you want to keep here.</string>
+    <string name="phone_mic">Phone microphone</string>
+    <string name="phone_mic_text">Always used for filming, even with earbuds connected</string>
     <string name="dim_screen">Dim the screen</string>
     <string name="dim_screen_text">Saves battery while the camera is on. Tap to see the picture again.</string>
     <string name="tap_to_see">Tap to see the camera</string>
