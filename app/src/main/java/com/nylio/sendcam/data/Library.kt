@@ -82,8 +82,13 @@ const val REFRESH_COPY = 2 // the cut changed: only if the copy is still in the 
 
 const val DEFAULT_ALBUM = "Movies/SendCam"
 
+/** One folder for each kind, side by side: Google Photos shows only the last part of the name, and backs up whole folders. */
+const val SENDS_ALBUM = "Movies/SendCam Sends"
+const val GOOD_ALBUM = "Movies/SendCam Good Tries"
+const val ATTEMPTS_ALBUM = "Movies/SendCam Attempts"
+
 /** Folders in the gallery. Everything is copied by default. Null: clips of this kind are not copied by themselves. */
-data class Albums(val sends: String? = DEFAULT_ALBUM, val attempts: String? = DEFAULT_ALBUM, val instagram: String = DEFAULT_ALBUM, val good: String? = DEFAULT_ALBUM) {
+data class Albums(val sends: String? = SENDS_ALBUM, val attempts: String? = ATTEMPTS_ALBUM, val instagram: String = DEFAULT_ALBUM, val good: String? = GOOD_ALBUM) {
     fun of(kind: Kind) = when (kind) { Kind.SEND -> sends; Kind.GOOD -> good; Kind.ATTEMPT -> attempts }
 }
 
@@ -113,11 +118,22 @@ class Library internal constructor(context: Context) {
     /** The setting to delete attempts after 24 hours. Off unless the user turns it on. */
     val deletesAttempts: StateFlow<Boolean> = _deletesAttempts
 
+    init {
+        // Until 0.16.0 all kinds shared one album, and it was saved as if chosen when any other album was
+        if (!settings.contains(SORTED)) settings.edit().apply {
+            listOf(SENDS, GOOD, ATTEMPTS).forEach { if (settings.getString(it, null) == DEFAULT_ALBUM) remove(it) }
+            putBoolean(SORTED, false)
+        }.apply()
+    }
+
     /** Empty when the user chose not to copy, which is not the same as never having chosen. */
-    private fun album(key: String, otherwise: String = DEFAULT_ALBUM) = settings.getString(key, null) ?: otherwise
+    private fun album(key: String, otherwise: String) = settings.getString(key, null) ?: otherwise
 
     private val _albums = MutableStateFlow(
-        Albums(album(SENDS).ifEmpty { null }, album(ATTEMPTS).ifEmpty { null }, album(INSTAGRAM), album(GOOD, album(SENDS)).ifEmpty { null }),
+        Albums(
+            album(SENDS, SENDS_ALBUM).ifEmpty { null }, album(ATTEMPTS, ATTEMPTS_ALBUM).ifEmpty { null }, album(INSTAGRAM, DEFAULT_ALBUM),
+            album(GOOD, if (album(SENDS, SENDS_ALBUM).isEmpty()) "" else GOOD_ALBUM).ifEmpty { null },
+        ),
     )
 
     /** Where clips are copied to in the gallery. */
@@ -192,6 +208,11 @@ class Library internal constructor(context: Context) {
 
     init {
         scope.launch { reload(); learn() }
+    }
+
+    /** Once: the copies of the time when all kinds shared one album go to the albums of their kinds. */
+    internal val sorting = CoroutineScope(Dispatchers.IO).launch {
+        if (!settings.getBoolean(SORTED, false) && sortCopies(app, _albums.value)) settings.edit().putBoolean(SORTED, true).apply()
     }
 
     @Synchronized
@@ -519,6 +540,7 @@ class Library internal constructor(context: Context) {
         private const val GOOD = "album_good"
         private const val ATTEMPTS = "album_attempts"
         private const val INSTAGRAM = "album_instagram"
+        private const val SORTED = "albums_sorted"
         private const val REFRESH = "CASE WHEN copy_pending=$COPY THEN $COPY WHEN copy_uri IS NOT NULL THEN $REFRESH_COPY ELSE $NO_COPY END"
         @Volatile private var instance: Library? = null
         fun get(context: Context) = instance ?: synchronized(this) { instance ?: Library(context).also { instance = it } }

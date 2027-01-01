@@ -6,6 +6,9 @@ import android.media.MediaMetadataRetriever
 import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import android.content.ContentValues
+import android.provider.MediaStore
+import com.nylio.sendcam.data.sortCopies
 import com.nylio.sendcam.data.Albums
 import com.nylio.sendcam.data.CropPath
 import com.nylio.sendcam.data.Library
@@ -110,6 +113,20 @@ class MediaTest {
             library.setAlbums(before)
             library.deleteClips(listOf(clip())).join()
         }
+    }
+
+    /** The real gallery must let the app move its own copies, and keep their addresses. */
+    @Test fun oldCopiesMoveToTheirAlbum() {
+        val resolver = context.contentResolver
+        val copy = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, "Attempt_test.mp4"); put(MediaStore.Video.Media.MIME_TYPE, "video/mp4"); put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/SendCam")
+        })!!
+        try {
+            resolver.openOutputStream(copy)!!.use { o -> File(context.filesDir, "media/original.mp4").inputStream().use { it.copyTo(o) } }
+            assertTrue(sortCopies(context, Albums()))
+            resolver.query(copy, arrayOf(MediaStore.Video.Media.RELATIVE_PATH), null, null, null)!!.use { it.moveToFirst(); assertEquals("Movies/SendCam Attempts/", it.getString(0)) }
+            resolver.openFileDescriptor(copy, "r")!!.use { assertEquals(File(context.filesDir, "media/original.mp4").length(), it.statSize) }
+        } finally { resolver.delete(copy, null, null) }
     }
 
     /** Every picture of the export must show the part of the video where the path was at that moment. */

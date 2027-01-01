@@ -291,20 +291,20 @@ class PlayerScreensTest {
     @Test fun albumsCanBeChosen() {
         val library = Library(app)
         show { SettingsScreen(library) {} }
-        assertEquals(4, rule.onAllNodesWithText("SendCam").fetchSemanticsNodes().size)
+        listOf("SendCam Sends", "SendCam Good Tries", "SendCam Attempts", "SendCam").forEach { rule.onNodeWithText(it).assertExists() }
         picture("albums")
         rule.onNodeWithText("Attempts").performScrollTo().performClick()
-        rule.onNode(hasText("SendCam") and isSelectable()).assertIsSelected()
+        rule.onNode(hasText("SendCam Attempts") and isSelectable()).assertIsSelected()
         rule.onNodeWithText("Another album").assertExists()
         rule.onNodeWithText("Don't copy").performClick()
         assertEquals(null, library.albums.value.attempts)
-        assertEquals("Movies/SendCam", library.albums.value.sends)
+        assertEquals("Movies/SendCam Sends", library.albums.value.sends)
         rule.onNodeWithText("Not copied").assertExists()
         rule.onNodeWithText("For Instagram").performClick()
         assertEquals(0, rule.onAllNodesWithText("Don't copy").fetchSemanticsNodes().size)
         rule.onNodeWithText("Cancel").performClick()
         rule.onNodeWithText("Attempts").performClick()
-        rule.onNode(hasText("SendCam") and isSelectable()).performClick()
-        assertEquals("Movies/SendCam", library.albums.value.attempts)
+        rule.onNode(hasText("SendCam Attempts") and isSelectable()).performClick()
+        assertEquals("Movies/SendCam Attempts", library.albums.value.attempts)
     }
 }

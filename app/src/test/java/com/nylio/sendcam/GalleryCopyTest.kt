@@ -51,6 +51,8 @@ private const val HOUR = 3_600_000L
 /** A gallery that only remembers which videos it holds, and in which album. */
 class FakeGallery : ContentProvider() {
     val videos = sortedMapOf<Long, String>()
+    val names = mutableMapOf<Long, String>()
+    var full = false
     private var last = 0L
     override fun onCreate() = true
     override fun insert(uri: Uri, values: ContentValues?): Uri {
@@ -59,8 +61,13 @@ class FakeGallery : ContentProvider() {
     }
     override fun delete(uri: Uri, s: String?, a: Array<out String>?) = if (videos.remove(ContentUris.parseId(uri)) != null) 1 else 0
     override fun query(uri: Uri, p: Array<out String>?, s: String?, a: Array<out String>?, o: String?) =
-        MatrixCursor(arrayOf("_id")).apply { ContentUris.parseId(uri).let { if (it in videos) addRow(arrayOf(it)) } }
-    override fun update(uri: Uri, v: ContentValues?, s: String?, a: Array<out String>?) = 1
+        if (a != null) MatrixCursor(p).apply { videos.filterValues { "$it/" == a.single() }.keys.forEach { addRow(arrayOf(it, names[it] ?: "other.mp4")) } }
+        else MatrixCursor(arrayOf("_id")).apply { ContentUris.parseId(uri).let { if (it in videos) addRow(arrayOf(it)) } }
+    override fun update(uri: Uri, v: ContentValues?, s: String?, a: Array<out String>?): Int {
+        if (full) throw IllegalStateException("full")
+        v?.getAsString(MediaStore.Video.Media.RELATIVE_PATH)?.let { videos[ContentUris.parseId(uri)] = it }
+        return 1
+    }
     override fun getType(uri: Uri) = "video/mp4"
 }
 
@@ -100,7 +107,7 @@ class GalleryCopyTest {
         runBlocking { library.copyLater().join() }
         assertNotNull(app.getSystemService(JobScheduler::class.java).getPendingJob(2))
         assertFalse(copyAll())
-        assertEquals(listOf("Movies/SendCam", "Movies/SendCam"), albums)
+        assertEquals("sends can be backed up without the attempts", listOf("Movies/SendCam Sends", "Movies/SendCam Attempts"), albums)
         assertEquals("Movies/SendCam", library.albums.value.instagram)
     }
 
@@ -266,13 +273,37 @@ class GalleryCopyTest {
     @Test fun goodTriesHaveTheirOwnAlbum() {
         val id = add("nearly", false)
         copyAll()
-        assertEquals("until the user chooses one, where the sends go", "Movies/SendCam", library.albums.value.good)
+        assertEquals("Movies/SendCam Good Tries", library.albums.value.good)
         library.setAlbums(Albums("Movies/Sends", null, good = "Movies/Good"))
         assertEquals("Movies/Good", restarted().albums.value.good)
         runBlocking { library.setKind(listOf(id), Kind.GOOD).join() }
         copyAll()
         assertEquals(1, albums.size)
         assertEquals("Movies/Good", albums.single())
+    }
+
+    /** Until 0.16.0 everything went to one album. */
+    @Test fun oldCopiesAreSortedOnce() {
+        runBlocking { library.sorting.join() }
+        fun old(vararg settings: Pair<String, String>) = app.getSharedPreferences("settings", 0).edit().clear().apply { settings.forEach { putString(it.first, it.second) } }.commit()
+        fun put(vararg names: String) = names.forEachIndexed { i, name -> gallery.videos[i + 1L] = "Movies/SendCam"; gallery.names[i + 1L] = name }
+        put("Send_1.mp4", "Attempt_1.mp4", "GoodTry_1.mp4", "SendCam_1.mp4")
+        val sorted = listOf("Movies/SendCam Sends", "Movies/SendCam Attempts", "Movies/SendCam Good Tries", "Movies/SendCam")
+        old("album_sends" to "Movies/SendCam", "album_attempts" to "Movies/SendCam") // saved together with another album
+        gallery.full = true
+        restarted().let { runBlocking { it.sorting.join() }; assertEquals(Albums(), it.albums.value) }
+        assertEquals(List(4) { "Movies/SendCam" }, albums)
+        gallery.full = false
+        runBlocking { restarted().sorting.join() } // tries again
+        assertEquals(sorted, albums)
+        restarted().setAlbums(Albums("Movies/SendCam", "Movies/SendCam")) // now it is a choice
+        put("Send_1.mp4", "Attempt_1.mp4")
+        restarted().let { runBlocking { it.sorting.join() }; assertEquals("Movies/SendCam", it.albums.value.sends) }
+        assertEquals(List(2) { "Movies/SendCam" }, albums.take(2))
+        // Albums chosen before stay, and so do the copies of those kinds
+        old("album_sends" to "DCIM/Climbing", "album_attempts" to "")
+        restarted().let { runBlocking { it.sorting.join() }; assertEquals(Albums("DCIM/Climbing", null), it.albums.value) }
+        assertEquals(List(2) { "Movies/SendCam" }, albums.take(2))
     }
 }
 

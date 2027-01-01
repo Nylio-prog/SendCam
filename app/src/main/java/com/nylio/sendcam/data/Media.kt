@@ -1,5 +1,6 @@
 package com.nylio.sendcam.data
 
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
@@ -12,6 +13,7 @@ import android.media.MediaMetadataRetriever
 import android.media.MediaMuxer
 import android.net.Uri
 import android.provider.MediaStore
+import android.util.Log
 import android.util.LruCache
 import androidx.annotation.OptIn
 import androidx.media3.common.Effect
@@ -127,11 +129,33 @@ suspend fun saveForInstagram(context: Context, clip: Clip): Uri {
     }
 }
 
+/** How the names of the full copies of this kind begin. The ones for Instagram begin with "SendCam". */
+private val Kind.fileName get() = when (this) { Kind.SEND -> "Send"; Kind.GOOD -> "GoodTry"; Kind.ATTEMPT -> "Attempt" }
+
+/**
+ * Moves the full copies in the old common album to the new albums of their kinds, also those of deleted clips. A kind for which
+ * the user chose an album stays. The videos keep their addresses. False if some could not be moved.
+ */
+internal fun sortCopies(context: Context, albums: Albums): Boolean = runCatching {
+    val resolver = context.contentResolver
+    val all = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+    val copies = resolver.query(
+        all, arrayOf(MediaStore.Video.Media._ID, MediaStore.Video.Media.DISPLAY_NAME), "${MediaStore.Video.Media.RELATIVE_PATH}=?", arrayOf("$DEFAULT_ALBUM/"), null,
+    )!!.use { c -> buildList { while (c.moveToNext()) add(c.getLong(0) to c.getString(1)) } }
+    copies.map { (id, name) ->
+        val kind = Kind.entries.find { name.startsWith(it.fileName + "_") }
+        val album = kind?.let(albums::of)
+        if (album == null || album != Albums().of(kind)) return@map true
+        runCatching { resolver.update(ContentUris.withAppendedId(all, id), ContentValues().apply { put(MediaStore.Video.Media.RELATIVE_PATH, album) }, null, null) }
+            .onFailure { Log.e("Media", "move $name", it) }.isSuccess
+    }.all { it }
+}.onFailure { Log.e("Media", "sort copies", it) }.getOrDefault(false)
+
 /** Makes, replaces or removes the full copy of a clip in the gallery, as the settings and the clip ask for now. */
 internal suspend fun updateCopy(
     context: Context, library: Library, clip: Clip,
     export: suspend (Context, Clip, String, suspend (Uri) -> Unit) -> Unit =
-        { c, it, folder, done -> export(c, it, emptyList(), folder, when (it.kind) { Kind.SEND -> "Send"; Kind.GOOD -> "GoodTry"; Kind.ATTEMPT -> "Attempt" }, done) },
+        { c, it, folder, done -> export(c, it, emptyList(), folder, it.kind.fileName, done) },
 ) {
     val album = library.albums.value.of(clip.kind)
     val old = clip.copyUri?.let(Uri::parse)
