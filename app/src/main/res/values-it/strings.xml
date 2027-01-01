@@ -148,6 +148,8 @@
     </plurals>
     <string name="open_instagram">Apri Instagram</string>
     <string name="share_other">Condividi</string>
+    <string name="preparing_n">Preparazione %1$d di %2$d</string>
+    <string name="preparing_text">Tieni aperta l’app.</string>
     <string name="delete_after_24">Elimina i tentativi dopo 24 ore</string>
     <string name="only_inside">I chiusi e i bei tentativi restano. I tentativi eliminati non si possono recuperare.</string>
     <string name="copies_not_deleted">I chiusi, i bei tentativi e le copie nella galleria restano.</string>

@@ -90,6 +90,7 @@ fun SessionScreen(
     var confirm by rememberSaveable { mutableStateOf<String?>(null) }
     var changingDay by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf<List<Clip>?>(null) }
+    var sharing by remember { mutableStateOf<List<Clip>?>(null) }
     val pick = rememberVideoPicker(onImport)
     val pickedClips = session.clips.filter { it.id in picked }
     val shown = Kind.entries[pager.currentPage]
@@ -192,16 +193,20 @@ fun SessionScreen(
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            val toSave = pickedClips.ifEmpty { if (shown != Kind.ATTEMPT) session.of(shown) else emptyList() }
-            if (toSave.isNotEmpty()) {
-                QuietButton(if (picked.isEmpty()) stringResource(R.string.save_for_instagram) else stringResource(R.string.save_n, toSave.size), Modifier.weight(1f)) { saving = toSave }
+            if (pickedClips.isNotEmpty()) {
+                QuietButton(stringResource(R.string.share_other), Modifier.weight(1f)) { sharing = pickedClips }
+                MainButton(stringResource(R.string.save_n, pickedClips.size), Modifier.weight(1f)) { saving = pickedClips }
+            } else {
+                val toSave = if (shown != Kind.ATTEMPT) session.of(shown) else emptyList()
+                if (toSave.isNotEmpty()) QuietButton(stringResource(R.string.save_for_instagram), Modifier.weight(1f)) { saving = toSave }
+                MainButton(stringResource(R.string.film), if (toSave.isEmpty()) Modifier.weight(1f) else Modifier, onClick = onRecord)
             }
-            MainButton(stringResource(R.string.film), if (toSave.isEmpty()) Modifier.weight(1f) else Modifier, onClick = onRecord)
         }
     }
 
     if (changingDay) DayPicker(session.date, { changingDay = false }) { library.setDay(session, it); changingDay = false }
     saving?.let { SaveSheet(it) { saving = null; picked = emptySet() } }
+    sharing?.let { ShareSheet(it) { sharing = null; picked = emptySet() } }
     confirm?.let { what ->
         val all = what == "session"
         AlertDialog(

@@ -154,6 +154,8 @@
     </plurals>
     <string name="open_instagram">Open Instagram</string>
     <string name="share_other">Share</string>
+    <string name="preparing_n">Preparing %1$d of %2$d</string>
+    <string name="preparing_text">Keep the app open.</string>
     <string name="delete_after_24">Delete attempts after 24 hours</string>
     <string name="only_inside">Sends and good tries are kept. Deleted attempts can\'t be recovered.</string>
     <string name="copies_not_deleted">Sends, good tries and gallery copies are kept.</string>

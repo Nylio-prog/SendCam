@@ -47,6 +47,7 @@ import com.nylio.sendcam.ui.HomeScreen
 import com.nylio.sendcam.ui.LANGUAGES
 import com.nylio.sendcam.ui.Live
 import com.nylio.sendcam.ui.MissedSheet
+import com.nylio.sendcam.ui.Preparing
 import com.nylio.sendcam.ui.Saving
 import com.nylio.sendcam.ui.SendCamTheme
 import com.nylio.sendcam.ui.Resting
@@ -153,6 +154,10 @@ class LanguageScreensTest(private val tag: String) {
         check("saving")
         show { Saving(3, listOf(Uri.EMPTY, null, Uri.EMPTY), { 0f }, "SendCam Instagram") {} }
         check("saved")
+        show { Preparing(3, listOf(Uri.EMPTY), { .5f }) {} }
+        check("preparing")
+        show { Preparing(2, listOf(Uri.EMPTY, null), { 0f }) {} }
+        check("not_prepared")
         show { SettingsScreen(library, { true }) {} }
         check("settings")
         rule.onNodeWithText(text(R.string.language)).performScrollTo()

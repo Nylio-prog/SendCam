@@ -14,6 +14,7 @@ An Android app that films your boulder attempts by itself. Place your phone and 
 - **Zoom with chalky hands:** tap one big button for wide or 1×, hold it and slide sideways for anything up to 3×.
 - **The crop can follow you.** *Follow*, off by default, moves the 4:5 crop calmly along with the climber. In 4K it also zooms in a little, as long as the whole body fits. It can be turned on or off for each clip later, and moving the crop by hand turns it off. Imported videos and climbs saved with *Missed a climb?* keep a still crop.
 - **Soft sounds** when filming starts and when a climb is saved, one for a send and one for an attempt. They play in earbuds if there are any, and music goes on. They can be turned off.
+- **Shares clips:** select clips or open one, then share them, trimmed, to any app. The whole picture is sent. Nothing is added to the gallery for it.
 - **Guesses sends:** you are stable at the top, and do not fall while reaching for more. After each climb, one tap corrects a wrong guess.
 - **Sessions by date**, each with a tab for sends, one for good tries and one for attempts. *Good tries* are the ones worth keeping although they were no send: they are never deleted by themselves. Clips can be moved, trimmed again or deleted.
 - **Saves battery.** The screen goes dark after 30 seconds without a touch (can be turned off), and comes back with a tap or for a moment when a clip is saved. The models look at fewer pictures while you wait, and hardly at any while nothing moves.

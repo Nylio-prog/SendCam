@@ -16,6 +16,7 @@ import android.provider.MediaStore
 import android.util.Log
 import android.util.LruCache
 import androidx.annotation.OptIn
+import androidx.core.content.FileProvider
 import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
@@ -196,6 +197,37 @@ internal suspend fun updateCopy(
     }
 }
 
+/** The copy in the gallery, if it shows the clip as it is now. It can be shared right away. */
+internal suspend fun sharedCopy(context: Context, clip: Clip): Uri? = withContext(Dispatchers.IO) {
+    clip.copyUri?.takeIf { clip.copyPending == NO_COPY }?.let(Uri::parse)?.takeIf { uri -> runCatching { inGallery(context, uri) }.getOrDefault(false) }
+}
+
+/** The address of [fileToShare], with which another app can read it. */
+internal suspend fun videoToShare(context: Context, clip: Clip, onProgress: (Float) -> Unit = {}): Uri =
+    FileProvider.getUriForFile(context, "${context.packageName}.share", fileToShare(context, clip) { render(context, clip, emptyList(), it, onProgress) })
+
+/**
+ * The trimmed clip as a file for other apps, with the whole picture. It stays out of the gallery, and until
+ * the next day it can be shared again without waiting.
+ */
+internal suspend fun fileToShare(context: Context, clip: Clip, render: suspend (File) -> Unit): File = withContext(Dispatchers.IO) {
+    val all = File(context.cacheDir, "share")
+    all.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > DAY_MS }?.forEach { it.deleteRecursively() }
+    val folder = File(all, "${clip.file.nameWithoutExtension}_${clip.trimStartMs}_${clip.trimEndMs}${if (clip.muted) "_muted" else ""}")
+    val file = File(folder, fileName(clip, clip.kind.fileName))
+    if (!file.exists()) {
+        folder.mkdirs()
+        val part = File(folder, "part")
+        try {
+            render(part)
+            check(part.renameTo(file)) { "not renamed" }
+        } finally { part.delete() }
+    }
+    file
+}
+
+private const val DAY_MS = 24 * 3_600_000L
+
 private fun inGallery(context: Context, uri: Uri) =
     context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns._ID), null, null, null)?.use { it.moveToFirst() } == true
 
@@ -203,23 +235,28 @@ private fun inGallery(context: Context, uri: Uri) =
 @OptIn(UnstableApi::class)
 private suspend fun export(context: Context, clip: Clip, effects: List<Effect>, album: String, name: String, onProgress: ((Float) -> Unit)?, done: suspend (Uri) -> Unit): Uri {
     val out = File(context.cacheDir, "export_${name}_${clip.id}.mp4")
-    var running: Transformer? = null
     try {
-        withContext(Dispatchers.Main) {
-            val watch = onProgress?.let {
-                launch {
-                    val part = ProgressHolder()
-                    val whole = clip.durationMs.toFloat() / (clip.trimEndMs - clip.trimStartMs).coerceAtLeast(1) // media3 counts from the whole file, not from the trim
-                    while (true) { delay(100); if (running?.getProgress(part) == Transformer.PROGRESS_STATE_AVAILABLE) it(min(1f, part.progress / 100f * whole)) }
-                }
-            }
-            transform(context, clip, out, effects) { running = it }
-            watch?.cancel()
-        }
+        render(context, clip, effects, out, onProgress)
         return withContext(NonCancellable + Dispatchers.IO) { addToGallery(context, clip, out, album, name).also { done(it) } }
     } finally {
         out.delete()
     }
+}
+
+/** Writes the trimmed clip to a new file. */
+@OptIn(UnstableApi::class)
+private suspend fun render(context: Context, clip: Clip, effects: List<Effect>, out: File, onProgress: ((Float) -> Unit)?) = withContext(Dispatchers.Main) {
+    var running: Transformer? = null
+    val watch = onProgress?.let {
+        launch {
+            val part = ProgressHolder()
+            val whole = clip.durationMs.toFloat() / (clip.trimEndMs - clip.trimStartMs).coerceAtLeast(1) // media3 counts from the whole file, not from the trim
+            while (true) { delay(100); if (running?.getProgress(part) == Transformer.PROGRESS_STATE_AVAILABLE) it(min(1f, part.progress / 100f * whole)) }
+        }
+    }
+    transform(context, clip, out, effects) { running = it }
+    watch?.cancel()
+    Unit
 }
 
 /** A shorter file. The chosen part begins at startMs, as a video can only begin with a key picture just before it. */
@@ -346,10 +383,12 @@ private suspend fun transform(context: Context, clip: Clip, out: File, effects: 
         }
     }
 
+private fun fileName(clip: Clip, name: String) = "${name}_" +
+    LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(clip.takenAt), ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")) + ".mp4"
+
 private fun addToGallery(context: Context, clip: Clip, file: File, album: String, name: String): Uri {
-    val taken = LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(clip.takenAt), ZoneId.systemDefault())
     val values = ContentValues().apply {
-        put(MediaStore.Video.Media.DISPLAY_NAME, "${name}_" + taken.format(DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss")) + ".mp4")
+        put(MediaStore.Video.Media.DISPLAY_NAME, fileName(clip, name))
         put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
         put(MediaStore.Video.Media.RELATIVE_PATH, album)
         put(MediaStore.Video.Media.DATE_TAKEN, clip.takenAt)

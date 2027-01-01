@@ -154,6 +154,8 @@
     </plurals>
     <string name="open_instagram">Instagram openen</string>
     <string name="share_other">Delen</string>
+    <string name="preparing_n">Voorbereiden: %1$d van %2$d</string>
+    <string name="preparing_text">Houd de app open.</string>
     <string name="delete_after_24">Pogingen na 24 uur verwijderen</string>
     <string name="only_inside">Tops en goede pogingen blijven bewaard. Verwijderde pogingen zijn niet te herstellen.</string>
     <string name="copies_not_deleted">Tops, goede pogingen en kopieën in de galerij blijven bewaard.</string>

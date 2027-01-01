@@ -142,6 +142,8 @@
     </plurals>
     <string name="open_instagram">Instagramを開く</string>
     <string name="share_other">共有</string>
+    <string name="preparing_n">準備中 %1$d/%2$d</string>
+    <string name="preparing_text">アプリを開いたままにしてください。</string>
     <string name="delete_after_24">24時間後にトライを削除</string>
     <string name="only_inside">完登と好トライは残ります。削除したトライは元に戻せません。</string>
     <string name="copies_not_deleted">完登、好トライ、ギャラリーのコピーは残ります。</string>

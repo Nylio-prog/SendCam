@@ -163,6 +163,8 @@
     </plurals>
     <string name="open_instagram">Otwórz Instagram</string>
     <string name="share_other">Udostępnij</string>
+    <string name="preparing_n">Przygotowywanie %1$d z %2$d</string>
+    <string name="preparing_text">Nie zamykaj aplikacji.</string>
     <string name="delete_after_24">Usuwaj próby po 24 godzinach</string>
     <string name="only_inside">Przejścia i dobre próby zostają. Usuniętych prób nie można odzyskać.</string>
     <string name="copies_not_deleted">Przejścia, dobre próby i kopie w galerii zostają.</string>

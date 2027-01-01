@@ -154,6 +154,8 @@
     </plurals>
     <string name="open_instagram">Instagram öffnen</string>
     <string name="share_other">Teilen</string>
+    <string name="preparing_n">Bereite %1$d von %2$d vor</string>
+    <string name="preparing_text">Lass die App offen.</string>
     <string name="delete_after_24">Versuche nach 24 Stunden löschen</string>
     <string name="only_inside">Tops und gute Trys bleiben erhalten. Gelöschte Versuche sind endgültig weg.</string>
     <string name="copies_not_deleted">Tops, gute Trys und Kopien in der Galerie bleiben erhalten.</string>

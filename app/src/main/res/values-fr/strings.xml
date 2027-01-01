@@ -154,6 +154,8 @@
     </plurals>
     <string name="open_instagram">Ouvrir Instagram</string>
     <string name="share_other">Partager</string>
+    <string name="preparing_n">Préparation %1$d sur %2$d</string>
+    <string name="preparing_text">Gardez l’appli ouverte.</string>
     <string name="delete_after_24">Supprimer les essais après 24 heures</string>
     <string name="only_inside">Les réussis et les bons essais sont conservés. Les essais supprimés sont irrécupérables.</string>
     <string name="copies_not_deleted">Les réussis, les bons essais et les copies de la galerie sont conservés.</string>

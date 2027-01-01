@@ -142,6 +142,8 @@
     </plurals>
     <string name="open_instagram">打开 Instagram</string>
     <string name="share_other">分享</string>
+    <string name="preparing_n">正在准备 %1$d/%2$d</string>
+    <string name="preparing_text">请保持应用打开。</string>
     <string name="delete_after_24">24 小时后删除尝试</string>
     <string name="only_inside">完攀和好尝试会保留。删除的尝试无法恢复。</string>
     <string name="copies_not_deleted">完攀、好尝试和相册中的副本会保留。</string>

@@ -18,6 +18,7 @@ import com.nylio.sendcam.data.importVideo
 import com.nylio.sendcam.data.readVideo
 import com.nylio.sendcam.data.saveForInstagram
 import com.nylio.sendcam.data.updateCopy
+import com.nylio.sendcam.data.videoToShare
 import com.nylio.sendcam.detect.Pt
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -98,6 +99,13 @@ class MediaTest {
         library.setMuted(id, true).join()
         fun clip() = library.sessions.value!!.flatMap { it.clips }.single { it.id == id }
         try {
+            val shared = videoToShare(context, clip())
+            MediaMetadataRetriever().run {
+                setDataSource(context, shared)
+                assertEquals(4000f, extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)!!.toFloat(), 150f)
+                assertEquals(null, extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO))
+                release()
+            }
             updateCopy(context, library, clip())
             val copy = Uri.parse(clip().copyUri)
             MediaMetadataRetriever().run {

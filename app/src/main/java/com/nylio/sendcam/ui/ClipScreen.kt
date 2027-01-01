@@ -19,11 +19,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -100,6 +103,7 @@ fun ClipScreen(clip: Clip, sessions: List<Session>, library: Library, onBack: ()
     var moving by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
+    var sharing by remember { mutableStateOf(false) }
     var cutting by remember { mutableStateOf(false) }
     var cutFailed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -247,9 +251,13 @@ fun ClipScreen(clip: Clip, sessions: List<Session>, library: Library, onBack: ()
             if (cutFailed) Text(stringResource(R.string.rest_not_deleted))
             if (clip.unsure) Text(stringResource(R.string.check_ends), color = Dust)
         }
-        MainButton(stringResource(R.string.save_for_instagram), Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) { player.pause(); saving = true }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            IconButton({ player.pause(); sharing = true }, Modifier.size(56.dp).background(Panel, RoundedCornerShape(18.dp))) { Icon(Icons.Filled.Share, stringResource(R.string.share_other)) }
+            MainButton(stringResource(R.string.save_for_instagram), Modifier.weight(1f)) { player.pause(); saving = true }
+        }
     }
     if (saving) SaveSheet(listOf(clip)) { saving = false }
+    if (sharing) ShareSheet(listOf(clip)) { sharing = false }
     if (deleting) AlertDialog(
         { deleting = false }, title = { Text(stringResource(R.string.delete_clip_title)) },
         text = { Text(stringResource(R.string.copies_stay)) },

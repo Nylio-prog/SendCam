@@ -1,8 +1,5 @@
 package com.nylio.sendcam.ui
 
-import android.content.ClipData
-import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import android.util.Log
 import androidx.compose.foundation.layout.Arrangement
@@ -90,18 +87,8 @@ fun Saving(count: Int, results: List<Uri?>, part: () -> Float, album: String, on
                 context.packageManager.getLaunchIntentForPackage(INSTAGRAM)?.let { open ->
                     MainButton(stringResource(R.string.open_instagram), Modifier.fillMaxWidth()) { context.startActivity(open); onClose() }
                 }
-                QuietButton(stringResource(R.string.share_other), Modifier.fillMaxWidth()) { share(context, saved) }
+                QuietButton(stringResource(R.string.share_other), Modifier.fillMaxWidth()) { shareVideos(context, saved) }
             }
         }
     }
-}
-
-private fun share(context: Context, uris: List<Uri>) {
-    val intent = Intent(if (uris.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE).apply {
-        type = "video/mp4"
-        if (uris.size == 1) putExtra(Intent.EXTRA_STREAM, uris[0]) else putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
-        clipData = ClipData.newRawUri(null, uris[0]).apply { uris.drop(1).forEach { addItem(ClipData.Item(it)) } }
-        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }
-    context.startActivity(Intent.createChooser(intent, null))
 }

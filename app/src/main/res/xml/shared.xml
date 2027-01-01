@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Other apps can only read the videos that the user shares with them -->
+<paths>
+    <cache-path name="clips" path="share/" />
+</paths>
