@@ -6,7 +6,6 @@
     <string name="cancel">Annuleren</string>
     <string name="delete">Verwijderen</string>
     <string name="keep">Bewaren</string>
-    <string name="save">Opslaan</string>
     <string name="choose">Kiezen</string>
     <string name="settings">Instellingen</string>
     <string name="send">Top</string>
@@ -80,7 +79,7 @@
         <item quantity="one">%d oudere video verwijderd.</item>
         <item quantity="other">%d oudere video’s verwijderd.</item>
     </plurals>
-    <string name="attempts_note">Pogingen worden na 24 uur verwijderd. Houd er een ingedrukt om hem naar tops te verplaatsen.</string>
+    <string name="attempts_note">Pogingen worden na 24 uur verwijderd. Houd er een ingedrukt om hem naar goede pogingen te verplaatsen.</string>
     <string name="hours_left">Nog %d uur</string>
     <string name="under_an_hour">Minder dan 1 uur</string>
     <string name="select">Selecteren</string>
@@ -156,13 +155,13 @@
     <string name="open_instagram">Instagram openen</string>
     <string name="share_other">Delen</string>
     <string name="delete_after_24">Pogingen na 24 uur verwijderen</string>
-    <string name="only_inside">Tops blijven bewaard. Verwijderde pogingen zijn niet te herstellen.</string>
-    <string name="copies_not_deleted">Tops en kopieën in de galerij blijven bewaard.</string>
+    <string name="only_inside">Tops en goede pogingen blijven bewaard. Verwijderde pogingen zijn niet te herstellen.</string>
+    <string name="copies_not_deleted">Tops, goede pogingen en kopieën in de galerij blijven bewaard.</string>
     <plurals name="delete_attempts_title">
         <item quantity="one">%d poging nu verwijderen?</item>
         <item quantity="other">%d pogingen nu verwijderen?</item>
     </plurals>
-    <string name="delete_attempts_text">Ze zijn ouder dan 24 uur. Wil je er een bewaren, verplaats die dan eerst naar tops.</string>
+    <string name="delete_attempts_text">Ze zijn ouder dan 24 uur. Wil je er een bewaren, verplaats die dan eerst naar goede pogingen.</string>
     <string name="video_quality">Videokwaliteit</string>
     <string name="quality_line">%1$s, ongeveer %2$d MB per minuut</string>
     <string name="no_4k">4K is niet beschikbaar op deze telefoon.</string>
@@ -197,4 +196,14 @@
     <string name="follow_climber">Uitsnede volgt je</string>
     <string name="sounds">Geluiden</string>
     <string name="sounds_text">Als het filmen begint en als een boulder is opgeslagen</string>
+    <string name="good_try">Goed</string>
+    <string name="good_tries">Goede</string>
+    <string name="good_try_saved">Goede poging opgeslagen</string>
+    <string name="move">Verplaats</string>
+    <string name="move_to_good">Naar goede pogingen</string>
+    <string name="save_as_good">Opslaan als goede poging</string>
+    <string name="no_good">Nog geen goede pogingen. Verplaats pogingen die je wilt bewaren hierheen.</string>
+    <string name="dim_screen">Scherm dimmen</string>
+    <string name="dim_screen_text">Bespaart batterij als de camera aanstaat. Tik om het beeld weer te zien.</string>
+    <string name="tap_to_see">Tik om de camera te zien</string>
 </resources>

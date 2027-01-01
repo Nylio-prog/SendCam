@@ -1,5 +1,6 @@
 package com.nylio.sendcam
 
+import com.nylio.sendcam.data.Kind
 import android.app.Application
 import android.app.job.JobParameters
 import android.app.job.JobScheduler
@@ -39,7 +40,7 @@ class OldAttemptsTest {
 
     private fun Library.add(session: Long, name: String, send: Boolean, takenAt: Long = now): Long {
         File(folder, "$name.mp4").writeText("video"); File(folder, "$name.jpg").writeText("picture")
-        return addClip(session, File(folder, "$name.mp4"), takenAt, 9000, 0, 9000, send)
+        return addClip(session, File(folder, "$name.mp4"), takenAt, 9000, 0, 9000, if (send) Kind.SEND else Kind.ATTEMPT)
     }
     private fun Library.clean(at: Long) = runBlocking { deleteOldAttempts(at).join() }
     private fun Library.session(id: Long): Session = sessions.value!!.single { it.id == id }
@@ -89,10 +90,38 @@ class OldAttemptsTest {
         SQLiteDatabase.openDatabase(app.getDatabasePath("library.db").path, null, SQLiteDatabase.OPEN_READWRITE).use {
             it.execSQL("UPDATE clip SET attempt_since = ${now - 30 * HOUR}")
         }
-        runBlocking { library.setSend(listOf(saved), true).join(); library.setSend(listOf(moved), false).join() }
+        runBlocking { library.setKind(listOf(saved), Kind.SEND).join(); library.setKind(listOf(moved), Kind.ATTEMPT).join() }
         library.clean(now)
         assertEquals(listOf(saved), library.session(s).sends.map { it.id })
         assertEquals("has 24 hours from the move", listOf(moved), library.session(s).attempts.map { it.id })
+    }
+
+    @Test fun goodTriesAreNeverDeleted() {
+        val library = Library(app)
+        library.setDeletesAttempts(true)
+        val s = library.newSession()
+        val good = library.add(s, "nearly", false)
+        library.add(s, "fall", false)
+        runBlocking { library.setKind(listOf(good), Kind.GOOD).join() }
+        library.clean(now + 1000 * HOUR)
+        library.session(s).let {
+            assertEquals(listOf(good), it.good.map { c -> c.id })
+            assertEquals(0, it.attempts.size + it.sends.size)
+            assertEquals("the one that was deleted and the good one", 2, it.tries)
+        }
+        assertEquals(listOf("nearly.jpg", "nearly.mp4"), library.files())
+        // Back to the attempts: 24 hours from then on
+        runBlocking { library.setKind(listOf(good), Kind.ATTEMPT).join() }
+        library.clean(System.currentTimeMillis() + 23 * HOUR)
+        assertEquals(listOf(good), library.session(s).attempts.map { it.id })
+        library.clean(System.currentTimeMillis() + 25 * HOUR)
+        assertEquals(emptyList<String>(), library.files())
+    }
+
+    @Test fun zoomIsRemembered() {
+        assertEquals(1f, Library(app).zoom)
+        Library(app).zoom = .7f
+        assertEquals(.7f, Library(app).zoom)
     }
 
     @Test fun nothingIsDeletedWhileSaving() {

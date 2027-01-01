@@ -1,5 +1,6 @@
 package com.nylio.sendcam
 
+import com.nylio.sendcam.data.Kind
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -197,7 +198,7 @@ class PlayerScreensTest {
     @Test fun playerScreen() {
         val library = Library(app)
         val file = File(library.folder, "a.mp4").apply { writeText("video") }
-        val id = library.addClip(library.newSession(), file, System.currentTimeMillis(), 24_000, 5000, 17_000, true)
+        val id = library.addClip(library.newSession(), file, System.currentTimeMillis(), 24_000, 5000, 17_000, Kind.SEND)
         rule.mainClock.autoAdvance = false // the player never rests
         show { library.sessions.value!!.let { all -> ClipScreen(all.flatMap { it.clips }.single { it.id == id }, all, library) { } } }
         rule.mainClock.advanceTimeBy(500)
@@ -222,7 +223,7 @@ class PlayerScreensTest {
         val library = Library(app)
         val file = File(library.folder, "b.mp4").apply { writeText("video") }
         CropPath(1.25f, 0, List(240) { Pt(.5f, .65f - .0015f * it) }).write(File(library.folder, "b.path"))
-        val id = library.addClip(library.newSession(), file, System.currentTimeMillis(), 24_000, 5000, 17_000, true)
+        val id = library.addClip(library.newSession(), file, System.currentTimeMillis(), 24_000, 5000, 17_000, Kind.SEND)
         fun clip() = library.sessions.value!!.single().clips.single()
         fun wait(what: () -> Boolean) {
             val end = System.currentTimeMillis() + 5000
@@ -290,7 +291,7 @@ class PlayerScreensTest {
     @Test fun albumsCanBeChosen() {
         val library = Library(app)
         show { SettingsScreen(library) {} }
-        assertEquals(3, rule.onAllNodesWithText("SendCam").fetchSemanticsNodes().size)
+        assertEquals(4, rule.onAllNodesWithText("SendCam").fetchSemanticsNodes().size)
         picture("albums")
         rule.onNodeWithText("Attempts").performScrollTo().performClick()
         rule.onNode(hasText("SendCam") and isSelectable()).assertIsSelected()

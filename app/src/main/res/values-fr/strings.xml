@@ -6,7 +6,6 @@
     <string name="cancel">Annuler</string>
     <string name="delete">Supprimer</string>
     <string name="keep">Garder</string>
-    <string name="save">Enregistrer</string>
     <string name="choose">Choisir</string>
     <string name="settings">Réglages</string>
     <string name="send">Réussi</string>
@@ -80,7 +79,7 @@
         <item quantity="one">%d ancienne vidéo supprimée.</item>
         <item quantity="other">%d anciennes vidéos supprimées.</item>
     </plurals>
-    <string name="attempts_note">Les essais sont supprimés après 24 heures. Appuyez longuement sur l’un d’eux pour le mettre dans les réussis.</string>
+    <string name="attempts_note">Les essais sont supprimés après 24 heures. Appuyez longuement sur l’un d’eux pour le mettre dans les bons essais.</string>
     <string name="hours_left">Encore %d h</string>
     <string name="under_an_hour">Moins d’1 h</string>
     <string name="select">Sélectionner</string>
@@ -156,13 +155,13 @@
     <string name="open_instagram">Ouvrir Instagram</string>
     <string name="share_other">Partager</string>
     <string name="delete_after_24">Supprimer les essais après 24 heures</string>
-    <string name="only_inside">Les réussis sont conservés. Les essais supprimés sont irrécupérables.</string>
-    <string name="copies_not_deleted">Les réussis et les copies de la galerie sont conservés.</string>
+    <string name="only_inside">Les réussis et les bons essais sont conservés. Les essais supprimés sont irrécupérables.</string>
+    <string name="copies_not_deleted">Les réussis, les bons essais et les copies de la galerie sont conservés.</string>
     <plurals name="delete_attempts_title">
         <item quantity="one">Supprimer %d essai maintenant ?</item>
         <item quantity="other">Supprimer %d essais maintenant ?</item>
     </plurals>
-    <string name="delete_attempts_text">Ils ont plus de 24 heures. Pour en garder un, mettez-le d’abord dans les réussis.</string>
+    <string name="delete_attempts_text">Ils ont plus de 24 heures. Pour en garder un, mettez-le d’abord dans les bons essais.</string>
     <string name="video_quality">Qualité vidéo</string>
     <string name="quality_line">%1$s, environ %2$d Mo par minute</string>
     <string name="no_4k">La 4K n’est pas disponible sur ce téléphone.</string>
@@ -197,4 +196,14 @@
     <string name="follow_climber">Le cadre vous suit</string>
     <string name="sounds">Sons</string>
     <string name="sounds_text">Au début du film et quand une montée est enregistrée</string>
+    <string name="good_try">Bon essai</string>
+    <string name="good_tries">Bons essais</string>
+    <string name="good_try_saved">Bon essai enregistré</string>
+    <string name="move">Déplacer</string>
+    <string name="move_to_good">Vers les bons essais</string>
+    <string name="save_as_good">Enregistrer en bon essai</string>
+    <string name="no_good">Aucun bon essai. Déplacez ici les essais que vous voulez garder.</string>
+    <string name="dim_screen">Assombrir l’écran</string>
+    <string name="dim_screen_text">Économise la batterie quand la caméra tourne. Touchez pour revoir l’image.</string>
+    <string name="tap_to_see">Touchez pour voir la caméra</string>
 </resources>

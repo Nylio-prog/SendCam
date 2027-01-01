@@ -2,6 +2,7 @@ package com.nylio.sendcam
 
 import com.nylio.sendcam.detect.Body
 import com.nylio.sendcam.detect.Box
+import com.nylio.sendcam.detect.Pace
 import com.nylio.sendcam.detect.Picture
 import com.nylio.sendcam.detect.PoseImage
 import com.nylio.sendcam.detect.RtmPose
@@ -69,6 +70,56 @@ class TrackerTest {
         assertEquals(1, w.find().size)
     }
 
+    @Test fun followsOnlyTheClimber() {
+        val w = World(listOf(100f to 300f, 250f to 300f))
+        var looks = 0
+        val tracker = Tracker({ p, b -> looks++; body((b.left + b.right) / 2, (b.top + b.bottom) / 2).also { assertEquals(360, p.width) } }, { w.found++; w.people.map { box(it.first, it.second) } })
+        var climber = tracker.find(picture).last()
+        looks = 0; w.found = 0
+        repeat(30) { climber = tracker.find(picture, climber).single() }
+        assertEquals("one look per picture, at one person", 30, looks)
+        assertEquals(0, w.found)
+        assertEquals(250f, (climber.box!!.left + climber.box!!.right) / 2, 1f)
+        assertEquals("the others are found again", 2, generateSequence { tracker.find(picture) }.take(11).last().size)
+    }
+
+    @Test fun climberIsFoundAgainWhenLost() {
+        val w = World(listOf(100f to 300f))
+        val climber = w.tracker.find(picture).single()
+        w.people = listOf(250f to 500f) // too fast to follow
+        assertEquals(250f, w.tracker.find(picture, climber).single().box!!.let { (it.left + it.right) / 2 }, 1f)
+    }
+
+    private val dark = FloatArray(720) { 80f }
+    private fun Pace.looks(from: Double, seconds: Int, climbing: Boolean, anyone: Boolean, light: (Int) -> FloatArray): Map<Pace.Do, Int> =
+        (0 until seconds * 10).groupingBy { next(from + it / 10.0, light(it), climbing, anyone) }.eachCount()
+
+    @Test fun looksLessWhenNothingHappens() {
+        fun moving(i: Int) = dark.copyOf().also { it[300] = 80f + i % 7 * 20 }
+        assertEquals("climbing: every picture", mapOf(Pace.Do.LOOK to 100), Pace().looks(0.0, 10, true, true, ::moving))
+        Pace().looks(0.0, 10, false, true, ::moving).let { assertEquals("waiting: $it", 50f, it[Pace.Do.LOOK]!!.toFloat(), 1f) }
+        Pace().looks(0.0, 10, false, false, ::moving).let { assertEquals("nobody there: $it", 20f, it[Pace.Do.LOOK]!!.toFloat(), 1f) }
+        Pace().looks(0.0, 30, false, false) { dark }.let { assertEquals("nothing moves: $it", 10f, it[Pace.Do.LOOK]!!.toFloat(), 1f) }
+        Pace().looks(0.0, 30, true, true) { dark }.let { assertEquals("hangs still: $it", 30f, it[Pace.Do.LOOK]!!.toFloat(), 2f) }
+        Pace().looks(0.0, 30, false, false) { i -> FloatArray(720) { 80f + i } }.let { assertEquals("only the light changes: $it", 10f, it[Pace.Do.LOOK]!!.toFloat(), 1f) }
+    }
+
+    @Test fun seesSomebodyWhoComesIn() {
+        val pace = Pace()
+        pace.looks(0.0, 10, false, false) { dark }
+        val come = dark.copyOf().also { it[10] = 95f }
+        val seen = (0..9).first { pace.next(10 + it / 10.0, come, false, false) == Pace.Do.LOOK }
+        assertTrue("after $seen pictures", seen <= 5)
+    }
+
+    @Test fun lightIsTheMeanOfEachPart() {
+        val light = Pace.light(640, 360) { x, y -> if (x >= 630 && y >= 350) 200 else x / 18 }
+        assertEquals(36 * 20, light.size)
+        assertEquals(0f, light[0], 0f)
+        assertEquals(5f, light[36 * 7 + 5], 0f)
+        assertEquals("half of this part is bright", (5 * 200 + 4 * 35) / 9f, light.last(), 1f)
+    }
+
     @Test fun nobodyIsFoundTwice() {
         val w = World(listOf(100f to 300f, 250f to 300f))
         repeat(12) { assertEquals(2, w.find().size) }
@@ -98,11 +149,13 @@ class TrackerTest {
                 fun rows(s: String) = s.split(";").filter { it.isNotBlank() }.map { r -> r.split(" ").map { it.toFloat() } }
                 val tracker = Tracker(pose::find, yolox::find)
                 val off = mutableListOf<Float>()
+                var last = emptyList<Body>()
                 f.readLines().forEachIndexed { n, line ->
                     val (size, want) = line.split("|")
                     val (w, h) = size.split(" ").map { it.toInt() }
                     val bytes = rgb.readNBytes(w * h * 3)
-                    val got = tracker.find(Picture(w, h, IntArray(w * h) { i -> (bytes[3 * i].toInt() and 255 shl 16) or (bytes[3 * i + 1].toInt() and 255 shl 8) or (bytes[3 * i + 2].toInt() and 255) }))
+                    val got = tracker.find(Picture(w, h, IntArray(w * h) { i -> (bytes[3 * i].toInt() and 255 shl 16) or (bytes[3 * i + 1].toInt() and 255 shl 8) or (bytes[3 * i + 2].toInt() and 255) }), last.firstOrNull()?.takeIf { n >= 18 })
+                    last = got
                     val bodies = rows(want)
                     assertEquals("${f.name} $n", bodies.size, got.size)
                     for ((a, b) in bodies.zip(got)) for (i in Body.TRUNK_AND_LIMBS) if (a[3 * i + 2] > .5f) off += maxOf(abs(a[3 * i] - b.x[i]), abs(a[3 * i + 1] - b.y[i]))

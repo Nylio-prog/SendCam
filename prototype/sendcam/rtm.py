@@ -105,9 +105,12 @@ class Tracker:
         b = self._box(p)
         return (p, b) if b is not None and self._score(p) > self.sure else None
 
-    def find(self, picture):
-        """Points of everybody (26 x 3), the ones followed the longest first."""
+    def find(self, picture, only=None):
+        """Points of everybody (26 x 3), the ones followed the longest first. only: points found in the picture
+        before. Nobody else is looked for as long as this person is seen."""
         now = []
+        if only is not None:
+            self.known = [s for s in self.known if s.points is only]
         for s in self.known:
             shift = s.move * self.speed
             seen = self._look(picture, s.box + np.tile(shift, 2))
@@ -120,7 +123,7 @@ class Tracker:
             elif not seen and s.lost < self.patience:
                 s.box, s.lost = s.box + np.tile(shift, 2), s.lost + 1
                 now.append(s)
-        if self.count % self.every == 0 or not any(not s.lost for s in now):
+        if (only is None and self.count % self.every == 0) or not any(not s.lost for s in now):
             for b in self.people(picture):
                 there = [s for s in now if not s.lost]
                 if len(there) < self.most and all(_overlap(b, s.box) < 0.3 for s in there) and (seen := self._look(picture, b)):
@@ -129,6 +132,30 @@ class Tracker:
         self.count += 1
         self.known = now
         return [s.points for s in now if not s.lost]
+
+
+def light(picture, cells=(20, 36)):
+    """How bright each part of the picture is, 0 to 255."""
+    return cv2.resize(cv2.cvtColor(picture, cv2.COLOR_RGB2GRAY), cells, interpolation=cv2.INTER_AREA).astype(np.float32)
+
+
+class Pace:
+    """Which pictures the models look at, as they use most of the battery: all of them during a climb, few while nobody is
+    there, and hardly any while nothing moves."""
+    def __init__(self, climbing=0.0, waiting=0.2, empty=0.5, moved=4.0, same=1.0, same_empty=3.0):
+        self.climbing, self.waiting, self.empty, self.moved, self.same, self.same_empty = climbing, waiting, empty, moved, same, same_empty
+        self.t, self.light = None, None
+
+    def __call__(self, t, light, climbing, anyone):
+        """"look", "same" (as in the last picture that was looked at) or "skip"."""
+        if self.t is not None:
+            since, change = t - self.t + 0.02, light - self.light
+            if since < (self.same if anyone else self.same_empty) and np.abs(change - np.median(change)).max() < self.moved:
+                return "same"
+            if since < (self.climbing if climbing else self.waiting if anyone else self.empty):
+                return "skip"
+        self.t, self.light = t, light
+        return "look"
 
 
 def for_detector(points, width, height):

@@ -1,11 +1,11 @@
 package com.nylio.sendcam.camera
 
 import android.content.Context
-import android.graphics.Bitmap
 import android.util.Log
 import android.view.Surface
 import androidx.annotation.StringRes
 import com.nylio.sendcam.R
+import com.nylio.sendcam.data.Kind
 import com.nylio.sendcam.data.Library
 import com.nylio.sendcam.data.Look
 import com.nylio.sendcam.data.cropCenterFor
@@ -19,6 +19,7 @@ import com.nylio.sendcam.detect.Event
 import com.nylio.sendcam.detect.PeopleFinder
 import com.nylio.sendcam.detect.Person
 import com.nylio.sendcam.detect.Result
+import com.nylio.sendcam.detect.Shot
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +30,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** The clip that was just saved. */
-data class Saved(val clipId: Long, val isSend: Boolean, val rescued: Boolean = false)
+data class Saved(val clipId: Long, val kind: Kind, val rescued: Boolean = false)
 
 data class RecordState(
     val people: List<Person> = emptyList(),
@@ -74,6 +75,9 @@ class RecordController(
         recorder.start(surface, zoom)
         _state.update { it.copy(widest = recorder.zoomRange.lower, closest = recorder.zoomRange.upper) }
     }
+
+    /** Whether the screen shows what the camera sees. */
+    fun showPicture(on: Boolean) = recorder.showPicture(on)
 
     fun setZoom(zoom: Float) {
         recorder.setZoom(zoom)
@@ -127,7 +131,7 @@ class RecordController(
     fun holdRewind(on: Boolean) { recorder.rewind?.hold(on) }
 
     /** Saves the last minutes, for a climb that was not filmed. Filming goes on meanwhile. */
-    fun rescue(isSend: Boolean) {
+    fun rescue(kind: Kind) {
         val rewind = recorder.rewind ?: return
         if (_state.value.rescuing) return
         _state.update { it.copy(rescuing = true) }
@@ -141,16 +145,16 @@ class RecordController(
             }
             val length = (rec.endUs - rec.startUs) / 1000
             runCatching { makeThumb(rec.file, length / 2) }
-            val id = library.addClip(sessionId, rec.file, takenAt, length, 0, length, isSend, unsure = true)
-            _state.update { it.copy(rescuing = false, saved = Saved(id, isSend, rescued = true)) }
+            val id = library.addClip(sessionId, rec.file, takenAt, length, 0, length, kind, unsure = true)
+            _state.update { it.copy(rescuing = false, saved = Saved(id, kind, rescued = true)) }
         }
     }
 
     /** The guess was wrong. */
-    fun correct(isSend: Boolean) {
+    fun correct(kind: Kind) {
         val saved = _state.value.saved ?: return
-        library.setSend(listOf(saved.clipId), isSend)
-        _state.update { it.copy(saved = saved.copy(isSend = isSend)) }
+        library.setKind(listOf(saved.clipId), kind)
+        _state.update { it.copy(saved = saved.copy(kind = kind)) }
     }
 
     fun startByHand() = recorder.analysisHandler.post {
@@ -166,11 +170,11 @@ class RecordController(
         detector = ClimbDetector()
     }
 
-    private fun onPicture(picture: Bitmap, timeUs: Long) {
+    private fun onPicture(shot: Shot) {
         val d = detector ?: return
-        val t = timeUs / 1e6
+        val t = shot.t
         val people = try {
-            (finder ?: createFinder().also { finder = it }).find(picture)
+            (finder ?: createFinder().also { finder = it }).find(shot, d.climb != null, d.climber) ?: return
         } catch (e: Throwable) { // also a phone on which the models do not run
             Log.e("RecordController", "pose", e)
             _state.update { it.copy(error = R.string.error_detection) }
@@ -227,7 +231,7 @@ class RecordController(
             if (rec == null) return@finishClip
             val length = (rec.endUs - rec.startUs) / 1000
             fun inFile(t: Double) = ((t * 1e6 - rec.startUs) / 1000).toLong().coerceIn(0, length)
-            val send = climb?.result == Result.SEND
+            val kind = if (climb?.result == Result.SEND) Kind.SEND else Kind.ATTEMPT
             val from = trim?.let { inFile(it.first) } ?: 0
             val to = maxOf(trim?.let { inFile(it.second) } ?: length, from + 500).coerceAtMost(length)
             val picture = climb?.let { inFile(if (it.topAt.isNaN()) it.end - 0.5 else minOf(it.topAt + 0.5, it.end)) } ?: (length / 2)
@@ -236,20 +240,20 @@ class RecordController(
             val inClip = seen.filter { it.t >= begin }
             fun ms(look: Seen) = ((look.t - begin) * 1000).toLong()
             background.launch {
-                if (sound) play(if (send) Cue.SEND else Cue.ATTEMPT)
+                if (sound) play(if (kind == Kind.SEND) Cue.SEND else Cue.ATTEMPT)
                 runCatching { makeThumb(rec.file, picture) }
                 val path = runCatching { follow(inClip.map { ms(it) to it.climber }, quality.sharpZoom, from..to) }.getOrNull()
                 path?.runCatching { write(File(rec.file.parentFile, rec.file.nameWithoutExtension + ".path")) }
                 val id = library.addClip(
                     sessionId, rec.file, takenAt, length, from, to,
-                    isSend = send, unsure = climb?.result == Result.LOST,
+                    kind, unsure = climb?.result == Result.LOST,
                     cropCenter = climb?.let { cropCenterFor(it.topY.toFloat(), it.groundY.toFloat()) } ?: 0.5f,
                     follows = path != null && library.follows.value,
                 )
                 if (climb != null) {
                     library.remember(id, decision(climb, begin, from, to), inClip.map { Look(ms(it), it.people) })
                 }
-                _state.update { it.copy(saved = Saved(id, send)) }
+                _state.update { it.copy(saved = Saved(id, kind)) }
             }
         }
     }

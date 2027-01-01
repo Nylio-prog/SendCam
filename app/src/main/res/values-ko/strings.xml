@@ -6,7 +6,6 @@
     <string name="cancel">취소</string>
     <string name="delete">삭제</string>
     <string name="keep">유지</string>
-    <string name="save">저장</string>
     <string name="choose">선택</string>
     <string name="settings">설정</string>
     <string name="send">완등</string>
@@ -71,7 +70,7 @@
     <plurals name="older_deleted">
         <item quantity="other">오래된 동영상 %d개가 삭제됐어요.</item>
     </plurals>
-    <string name="attempts_note">시도는 24시간 후 삭제돼요. 길게 누르면 완등으로 옮길 수 있어요.</string>
+    <string name="attempts_note">시도는 24시간 후 삭제돼요. 길게 누르면 좋은 시도로 옮길 수 있어요.</string>
     <string name="hours_left">%d시간 남음</string>
     <string name="under_an_hour">1시간 미만</string>
     <string name="select">선택</string>
@@ -144,12 +143,12 @@
     <string name="open_instagram">인스타그램 열기</string>
     <string name="share_other">공유</string>
     <string name="delete_after_24">24시간 후 시도 삭제</string>
-    <string name="only_inside">완등은 유지돼요. 삭제된 시도는 복구할 수 없어요.</string>
-    <string name="copies_not_deleted">완등과 갤러리 사본은 유지돼요.</string>
+    <string name="only_inside">완등과 좋은 시도는 유지돼요. 삭제된 시도는 복구할 수 없어요.</string>
+    <string name="copies_not_deleted">완등, 좋은 시도, 갤러리 사본은 유지돼요.</string>
     <plurals name="delete_attempts_title">
         <item quantity="other">지금 시도 %d개를 삭제할까요?</item>
     </plurals>
-    <string name="delete_attempts_text">24시간이 지난 시도예요. 남기려면 먼저 완등으로 옮기세요.</string>
+    <string name="delete_attempts_text">24시간이 지난 시도예요. 남기려면 먼저 좋은 시도로 옮기세요.</string>
     <string name="video_quality">동영상 화질</string>
     <string name="quality_line">%1$s, 분당 약 %2$dMB</string>
     <string name="no_4k">이 휴대폰에서는 4K를 사용할 수 없어요.</string>
@@ -183,4 +182,14 @@
     <string name="follow_climber">화면이 나를 따라가요</string>
     <string name="sounds">효과음</string>
     <string name="sounds_text">촬영이 시작될 때와 등반이 저장될 때</string>
+    <string name="good_try">좋은 시도</string>
+    <string name="good_tries">좋은 시도</string>
+    <string name="good_try_saved">좋은 시도 저장됨</string>
+    <string name="move">이동</string>
+    <string name="move_to_good">좋은 시도로 이동</string>
+    <string name="save_as_good">좋은 시도로 저장</string>
+    <string name="no_good">아직 좋은 시도가 없어요. 남기고 싶은 시도를 여기로 옮기세요.</string>
+    <string name="dim_screen">화면 어둡게</string>
+    <string name="dim_screen_text">카메라를 쓰는 동안 배터리를 아껴요. 탭하면 화면이 다시 보여요.</string>
+    <string name="tap_to_see">탭하면 카메라가 보여요</string>
 </resources>

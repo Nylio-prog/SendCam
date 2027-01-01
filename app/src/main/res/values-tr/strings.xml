@@ -6,7 +6,6 @@
     <string name="cancel">İptal</string>
     <string name="delete">Sil</string>
     <string name="keep">Sakla</string>
-    <string name="save">Kaydet</string>
     <string name="choose">Seç</string>
     <string name="settings">Ayarlar</string>
     <string name="send">Çıkış</string>
@@ -71,7 +70,7 @@
     <plurals name="older_deleted">
         <item quantity="other">%d eski video silindi.</item>
     </plurals>
-    <string name="attempts_note">Denemeler 24 saat sonra silinir. Çıkışlara taşımak için birine basılı tut.</string>
+    <string name="attempts_note">Denemeler 24 saat sonra silinir. İyi denemelere taşımak için birine basılı tut.</string>
     <string name="hours_left">%d sa kaldı</string>
     <string name="under_an_hour">1 saatten az</string>
     <string name="select">Seç</string>
@@ -144,12 +143,12 @@
     <string name="open_instagram">Instagram’ı aç</string>
     <string name="share_other">Paylaş</string>
     <string name="delete_after_24">Denemeleri 24 saat sonra sil</string>
-    <string name="only_inside">Çıkışlar kalır. Silinen denemeler geri getirilemez.</string>
-    <string name="copies_not_deleted">Çıkışlar ve galerideki kopyalar kalır.</string>
+    <string name="only_inside">Çıkışlar ve iyi denemeler kalır. Silinen denemeler geri getirilemez.</string>
+    <string name="copies_not_deleted">Çıkışlar, iyi denemeler ve galerideki kopyalar kalır.</string>
     <plurals name="delete_attempts_title">
         <item quantity="other">%d deneme şimdi silinsin mi?</item>
     </plurals>
-    <string name="delete_attempts_text">24 saatten eskiler. Saklamak istediğini önce çıkışlara taşı.</string>
+    <string name="delete_attempts_text">24 saatten eskiler. Saklamak istediğini önce iyi denemelere taşı.</string>
     <string name="video_quality">Video kalitesi</string>
     <string name="quality_line">%1$s, dakikada yaklaşık %2$d MB</string>
     <string name="no_4k">Bu telefonda 4K kullanılamıyor.</string>
@@ -183,4 +182,14 @@
     <string name="follow_climber">Kadraj seni takip eder</string>
     <string name="sounds">Sesler</string>
     <string name="sounds_text">Çekim başladığında ve bir tırmanış kaydedildiğinde</string>
+    <string name="good_try">İyi deneme</string>
+    <string name="good_tries">İyiler</string>
+    <string name="good_try_saved">İyi deneme kaydedildi</string>
+    <string name="move">Taşı</string>
+    <string name="move_to_good">İyi denemelere taşı</string>
+    <string name="save_as_good">İyi deneme olarak kaydet</string>
+    <string name="no_good">Henüz iyi deneme yok. Saklamak istediğin denemeleri buraya taşı.</string>
+    <string name="dim_screen">Ekranı karart</string>
+    <string name="dim_screen_text">Kamera açıkken pilden tasarruf eder. Görüntüyü yeniden görmek için dokun.</string>
+    <string name="tap_to_see">Kamerayı görmek için dokun</string>
 </resources>

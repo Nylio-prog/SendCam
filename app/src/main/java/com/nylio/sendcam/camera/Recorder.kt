@@ -30,6 +30,8 @@ import android.util.Log
 import android.util.Range
 import android.view.Surface
 import com.nylio.sendcam.R
+import com.nylio.sendcam.detect.Pace
+import com.nylio.sendcam.detect.Shot
 import java.io.File
 import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
@@ -45,7 +47,7 @@ class Recorded(val file: File, val startUs: Long, val endUs: Long)
  */
 class Recorder(
     private val context: Context,
-    private val onPicture: (picture: Bitmap, timeUs: Long) -> Unit, // about 10 per second, on the analysis thread
+    private val onPicture: (Shot) -> Unit, // about 10 per second, on the analysis thread
     private val rewindMinutes: Int = Rewind.DEFAULT_MINUTES,
     private val quality: Quality = Quality.FullHd,
     private val onError: (Int) -> Unit,
@@ -60,6 +62,9 @@ class Recorder(
     private var camera: CameraDevice? = null
     private var session: CameraCaptureSession? = null
     private var request: CaptureRequest.Builder? = null
+    private var screen: Surface? = null
+    private var onScreen = true // as it is in the request
+    @Volatile private var showing = true
     private var reader: ImageReader? = null
     private var encoder: MediaCodec? = null
     private var encoderSurface: Surface? = null
@@ -86,6 +91,7 @@ class Recorder(
         wantedZoom = zoom
         if (running) return
         running = true
+        showing = true
         try {
             val manager = context.getSystemService(CameraManager::class.java)
             val id = backCamera(manager)
@@ -131,6 +137,8 @@ class Recorder(
             override fun onConfigured(s: CameraCaptureSession) {
                 if (!running) return
                 session = s
+                screen = preview
+                onScreen = true
                 request = device.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
                     targets.forEach(::addTarget)
                     set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO)
@@ -163,8 +171,19 @@ class Recorder(
         cameraHandler.post(applyZoom)
     }
 
+    /** Without a picture on the screen the camera uses less battery. Filming goes on. */
+    fun showPicture(on: Boolean) {
+        showing = on
+        cameraHandler.post(applyZoom)
+    }
+
     private val applyZoom = Runnable {
         val r = request ?: return@Runnable
+        val s = screen
+        if (s != null && showing != onScreen) {
+            if (showing) r.addTarget(s) else r.removeTarget(s)
+            onScreen = showing
+        }
         if (Build.VERSION.SDK_INT >= 30) r.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoomRange.clamp(wantedZoom))
         runCatching { session?.setRepeatingRequest(r.build(), null, cameraHandler) }.onFailure { Log.w(TAG, "zoom", it) }
     }
@@ -243,7 +262,7 @@ class Recorder(
         cameraHandler.post {
             runCatching { session?.close() }
             runCatching { camera?.close() }
-            session = null; camera = null; request = null
+            session = null; camera = null; request = null; screen = null
             closed.countDown()
         }
         closed.await(2, TimeUnit.SECONDS)
@@ -278,7 +297,9 @@ class Recorder(
         val timeUs = toNanoClock(image.timestamp / 1000)
         if (!running || timeUs - lastPictureUs < 90_000) return
         lastPictureUs = timeUs
-        onPicture(uprightBitmap(image, sensorRotation), timeUs)
+        val bright = image.planes[0]
+        val light = Pace.light(image.width, image.height) { x, y -> bright.buffer.get(y * bright.rowStride + x * bright.pixelStride).toInt() and 255 }
+        onPicture(Shot(timeUs / 1e6, light) { uprightBitmap(image, sensorRotation) })
     }
 
     /** Camera times come on one of two clocks, depending on the phone. Brings both to System.nanoTime(). */

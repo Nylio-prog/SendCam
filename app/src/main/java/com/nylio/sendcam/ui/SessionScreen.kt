@@ -61,8 +61,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nylio.sendcam.R
 import com.nylio.sendcam.data.Clip
+import com.nylio.sendcam.data.Kind
 import com.nylio.sendcam.data.Library
 import com.nylio.sendcam.data.Session
 import kotlinx.coroutines.launch
@@ -80,16 +82,17 @@ fun SessionScreen(
     session: Session, library: Library, onBack: () -> Unit, onRecord: () -> Unit, onClip: (Long) -> Unit, onImport: (List<Uri>) -> Unit,
 ) {
     val deletes by library.deletesAttempts.collectAsState()
-    val pager = rememberPagerState(if (session.sends.isEmpty() && session.attemptCount > 0) 1 else 0) { 2 }
+    val pager = rememberPagerState(Kind.entries.firstOrNull { session.count(it) > 0 }?.ordinal ?: 0) { Kind.entries.size }
     val scope = rememberCoroutineScope()
     var picked by remember { mutableStateOf(emptySet<Long>()) }
     var menu by remember { mutableStateOf(false) }
+    var moving by remember { mutableStateOf(false) }
     var confirm by rememberSaveable { mutableStateOf<String?>(null) }
     var changingDay by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf<List<Clip>?>(null) }
     val pick = rememberVideoPicker(onImport)
     val pickedClips = session.clips.filter { it.id in picked }
-    val onSends = pager.currentPage == 0
+    val shown = Kind.entries[pager.currentPage]
     BackHandler(picked.isNotEmpty()) { picked = emptySet() }
 
     Column(Modifier.fillMaxSize().background(Wall).statusBarsPadding()) {
@@ -107,8 +110,13 @@ fun SessionScreen(
             } else {
                 IconButton({ picked = emptySet() }) { Icon(Icons.Filled.Close, stringResource(R.string.clear_selection)) }
                 Text(stringResource(R.string.n_selected, picked.size), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                TextButton({ library.setSend(picked, !onSends); picked = emptySet() }) {
-                    Text(stringResource(if (onSends) R.string.move_to_attempts else R.string.move_to_sends))
+                Box {
+                    TextButton({ moving = true }) { Text(stringResource(R.string.move)) }
+                    DropdownMenu(moving, { moving = false }) {
+                        (Kind.entries - shown).forEach { kind ->
+                            DropdownMenuItem({ Text(stringResource(kind.moveTo)) }, { moving = false; library.setKind(picked, kind); picked = emptySet() })
+                        }
+                    }
                 }
                 TextButton({ confirm = "clips" }) { Text(stringResource(R.string.delete), color = Dust) }
             }
@@ -120,20 +128,22 @@ fun SessionScreen(
         Spacer(Modifier.height(12.dp))
         TabRow(
             pager.currentPage, containerColor = Wall, contentColor = Chalk,
-            indicator = { TabRowDefaults.SecondaryIndicator(Modifier.tabIndicatorOffset(it[pager.currentPage]), 3.dp, if (onSends) Tape else Chalk) },
+            indicator = { TabRowDefaults.SecondaryIndicator(Modifier.tabIndicatorOffset(it[pager.currentPage]), 3.dp, if (shown == Kind.SEND) Tape else Chalk) },
         ) {
-            listOf(stringResource(R.string.sends) to session.sends.size, stringResource(R.string.attempts) to session.attemptCount).forEachIndexed { i, (name, n) ->
+            Kind.entries.forEachIndexed { i, kind ->
                 Tab(pager.currentPage == i, { picked = emptySet(); scope.launch { pager.animateScrollToPage(i) } }, unselectedContentColor = Dust) {
-                    Text("$name  $n", Modifier.padding(vertical = 14.dp), style = MaterialTheme.typography.titleMedium)
+                    Text("${stringResource(kind.many)}  ${session.count(kind)}", Modifier.padding(vertical = 14.dp), maxLines = 1, style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp))
                 }
             }
         }
         HorizontalPager(pager, Modifier.weight(1f), userScrollEnabled = picked.isEmpty(), verticalAlignment = Alignment.Top) { page ->
-            val clips = if (page == 0) session.sends else session.attempts
+            val kind = Kind.entries[page]
+            val clips = session.of(kind)
             if (clips.isEmpty()) {
                 Box(Modifier.fillMaxSize().padding(32.dp), Alignment.Center) {
                     Text(
-                        if (page == 0) stringResource(R.string.no_sends)
+                        if (kind == Kind.SEND) stringResource(R.string.no_sends)
+                        else if (kind == Kind.GOOD) stringResource(R.string.no_good)
                         else if (session.deletedAttempts > 0) pluralStringResource(R.plurals.all_deleted, session.deletedAttempts, session.deletedAttempts)
                         else stringResource(R.string.no_attempts),
                         color = Dust, style = MaterialTheme.typography.bodyLarge,
@@ -143,7 +153,7 @@ fun SessionScreen(
                 GridCells.Fixed(3), contentPadding = PaddingValues(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                if (page == 1 && (deletes || session.deletedAttempts > 0)) item(span = { GridItemSpan(maxLineSpan) }) {
+                if (kind == Kind.ATTEMPT && (deletes || session.deletedAttempts > 0)) item(span = { GridItemSpan(maxLineSpan) }) {
                     val gone = if (session.deletedAttempts > 0) pluralStringResource(R.plurals.older_deleted, session.deletedAttempts, session.deletedAttempts) + " " else ""
                     Text(
                         gone + if (deletes) stringResource(R.string.attempts_note) else "",
@@ -152,7 +162,7 @@ fun SessionScreen(
                 }
                 items(clips, key = { it.id }) { clip ->
                     val on = clip.id in picked
-                    val description = stringResource(R.string.clip_description, stringResource(if (clip.isSend) R.string.send else R.string.attempt), (clip.lengthMs / 1000).toInt())
+                    val description = stringResource(R.string.clip_description, stringResource(kind.one), (clip.lengthMs / 1000).toInt())
                     Box(
                         Modifier.aspectRatio(9f / 16f)
                             .combinedClickable(
@@ -167,7 +177,7 @@ fun SessionScreen(
                         Thumb(clip, Modifier.fillMaxSize().then(if (on) Modifier.border(3.dp, Chalk, RoundedCornerShape(10.dp)) else Modifier), corner = 10)
                         Label(seconds(clip.lengthMs), Modifier.align(Alignment.BottomEnd))
                         Column(Modifier.align(Alignment.TopStart)) {
-                            if (deletes && !clip.isSend) Label(hoursLeft(clip.timeLeft()), Modifier)
+                            if (deletes && kind == Kind.ATTEMPT) Label(hoursLeft(clip.timeLeft()), Modifier)
                             if (clip.unsure) Label(stringResource(R.string.check_trim), Modifier)
                         }
                         if (clip.savedUri != null) Icon(
@@ -182,7 +192,7 @@ fun SessionScreen(
             Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            val toSave = pickedClips.ifEmpty { if (onSends) session.sends else emptyList() }
+            val toSave = pickedClips.ifEmpty { if (shown != Kind.ATTEMPT) session.of(shown) else emptyList() }
             if (toSave.isNotEmpty()) {
                 QuietButton(if (picked.isEmpty()) stringResource(R.string.save_for_instagram) else stringResource(R.string.save_n, toSave.size), Modifier.weight(1f)) { saving = toSave }
             }

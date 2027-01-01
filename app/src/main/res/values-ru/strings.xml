@@ -6,7 +6,6 @@
     <string name="cancel">Отмена</string>
     <string name="delete">Удалить</string>
     <string name="keep">Оставить</string>
-    <string name="save">Сохранить</string>
     <string name="choose">Выбрать</string>
     <string name="settings">Настройки</string>
     <string name="send">Пролаз</string>
@@ -80,7 +79,7 @@
     <plurals name="older_deleted">
         <item quantity="other">Удалено старых видео: %d.</item>
     </plurals>
-    <string name="attempts_note">Попытки удаляются через 24 часа. Удерживайте попытку, чтобы перенести её в пролазы.</string>
+    <string name="attempts_note">Попытки удаляются через 24 часа. Удерживайте попытку, чтобы перенести её в «Почти».</string>
     <string name="hours_left">Ещё %d ч</string>
     <string name="under_an_hour">Меньше 1 ч</string>
     <string name="select">Выбрать</string>
@@ -156,15 +155,15 @@
     <string name="open_instagram">Открыть Instagram</string>
     <string name="share_other">Поделиться</string>
     <string name="delete_after_24">Удалять попытки через 24 часа</string>
-    <string name="only_inside">Пролазы сохраняются. Удалённые попытки нельзя восстановить.</string>
-    <string name="copies_not_deleted">Пролазы и копии в галерее сохраняются.</string>
+    <string name="only_inside">Пролазы и «Почти» сохраняются. Удалённые попытки нельзя восстановить.</string>
+    <string name="copies_not_deleted">Пролазы, «Почти» и копии в галерее сохраняются.</string>
     <plurals name="delete_attempts_title">
         <item quantity="one">Удалить %d попытку сейчас?</item>
         <item quantity="few">Удалить %d попытки сейчас?</item>
         <item quantity="many">Удалить %d попыток сейчас?</item>
         <item quantity="other">Удалить %d попытки сейчас?</item>
     </plurals>
-    <string name="delete_attempts_text">Они старше 24 часов. Чтобы сохранить попытку, сначала перенесите её в пролазы.</string>
+    <string name="delete_attempts_text">Они старше 24 часов. Чтобы сохранить попытку, сначала перенесите её в «Почти».</string>
     <string name="video_quality">Качество видео</string>
     <string name="quality_line">%1$s, около %2$d МБ в минуту</string>
     <string name="no_4k">4K недоступно на этом телефоне.</string>
@@ -198,4 +197,14 @@
     <string name="follow_climber">Кадр следует за вами</string>
     <string name="sounds">Звуки</string>
     <string name="sounds_text">Когда начинается съёмка и когда видео сохранено</string>
+    <string name="good_try">Почти</string>
+    <string name="good_tries">Почти</string>
+    <string name="good_try_saved">Сохранено в «Почти»</string>
+    <string name="move">Переместить</string>
+    <string name="move_to_good">В «Почти»</string>
+    <string name="save_as_good">Сохранить в «Почти»</string>
+    <string name="no_good">Здесь пока пусто. Перенесите сюда попытки, которые хотите сохранить.</string>
+    <string name="dim_screen">Затемнять экран</string>
+    <string name="dim_screen_text">Экономит заряд, пока работает камера. Коснитесь, чтобы снова увидеть картинку.</string>
+    <string name="tap_to_see">Коснитесь, чтобы увидеть картинку</string>
 </resources>

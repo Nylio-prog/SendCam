@@ -1,5 +1,6 @@
 package com.nylio.sendcam
 
+import com.nylio.sendcam.data.Kind
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -36,7 +37,7 @@ class MediaTest {
         assertTrue("the camera's date was not read", info.dateKnown)
         android.util.Log.i("MediaTest", "taken ${dateOf(info.takenAt)}, ${info.durationMs} ms")
         val session = library.newSession(info.takenAt)
-        importVideo(context, info, session, true)
+        importVideo(context, info, session, Kind.SEND)
         val clip = library.sessions.filterNotNull().mapNotNull { all -> all.find { it.id == session }?.sends?.singleOrNull() }.first()
         val trimmed = clip.copy(trimStartMs = 1500, trimEndMs = 5500)
         val t = System.currentTimeMillis()
@@ -87,7 +88,7 @@ class MediaTest {
         val file = File(context.filesDir, "media/original.mp4").copyTo(File(library.folder, "copy_test.mp4"), true)
         val before = library.albums.value
         library.setAlbums(Albums("Movies/SendCamTest", null))
-        val id = library.addClip(library.newSession(), file, System.currentTimeMillis(), 6000, 1500, 5500, true)
+        val id = library.addClip(library.newSession(), file, System.currentTimeMillis(), 6000, 1500, 5500, Kind.SEND)
         library.setMuted(id, true).join()
         fun clip() = library.sessions.value!!.flatMap { it.clips }.single { it.id == id }
         try {
@@ -102,7 +103,7 @@ class MediaTest {
                 assertEquals(null, extractMetadata(MediaMetadataRetriever.METADATA_KEY_HAS_AUDIO))
                 release()
             }
-            library.setSend(listOf(id), false).join() // attempts are not copied, so the copy goes away
+            library.setKind(listOf(id), Kind.ATTEMPT).join() // attempts are not copied, so the copy goes away
             updateCopy(context, library, clip())
             assertTrue(runCatching { context.contentResolver.openFileDescriptor(copy, "r")!!.close() }.isFailure)
         } finally {
@@ -117,7 +118,7 @@ class MediaTest {
         val file = File(context.filesDir, "media/original.mp4").copyTo(File(library.folder, "follow_test.mp4"), true)
         val path = CropPath(1.25f, 0, List(60) { Pt(.42f + .002f * it, .7f - .006f * it) })
         path.write(File(library.folder, "follow_test.path"))
-        val id = library.addClip(library.newSession(), file, System.currentTimeMillis(), 6000, 1500, 5500, true, follows = true)
+        val id = library.addClip(library.newSession(), file, System.currentTimeMillis(), 6000, 1500, 5500, Kind.SEND, follows = true)
         fun clip() = library.sessions.value!!.flatMap { it.clips }.single { it.id == id }
         fun picture(ms: Long, set: MediaMetadataRetriever.() -> Unit) = MediaMetadataRetriever().run { set(); getFrameAtTime(ms * 1000, MediaMetadataRetriever.OPTION_CLOSEST)!!.also { release() } }
         var saved: Uri? = null

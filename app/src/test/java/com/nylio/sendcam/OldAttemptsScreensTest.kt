@@ -1,5 +1,6 @@
 package com.nylio.sendcam
 
+import com.nylio.sendcam.data.Kind
 import android.app.Application
 import android.database.sqlite.SQLiteDatabase
 import android.graphics.Bitmap
@@ -55,7 +56,7 @@ class OldAttemptsScreensTest {
 
     private fun Library.add(session: Long, name: String, send: Boolean, takenAt: Long = now): Long {
         File(folder, "$name.mp4").writeText("video"); File(folder, "$name.jpg").writeText("picture")
-        return addClip(session, File(folder, "$name.mp4"), takenAt, 9000, 0, 9000, send)
+        return addClip(session, File(folder, "$name.mp4"), takenAt, 9000, 0, 9000, if (send) Kind.SEND else Kind.ATTEMPT)
     }
     private fun Library.clean(at: Long) = runBlocking { deleteOldAttempts(at).join() }
     private fun Library.session(id: Long): Session = sessions.value!!.single { it.id == id }

@@ -96,13 +96,13 @@ private fun dateTaken(context: Context, uri: Uri): Long? = runCatching {
     }
 }.getOrNull()
 
-suspend fun importVideo(context: Context, video: VideoInfo, sessionId: Long, isSend: Boolean) = withContext(Dispatchers.IO) {
+suspend fun importVideo(context: Context, video: VideoInfo, sessionId: Long, kind: Kind) = withContext(Dispatchers.IO) {
     val library = Library.get(context)
     val file = File(library.folder, "import_${System.nanoTime()}.mp4")
     try {
         context.contentResolver.openInputStream(video.uri)!!.use { input -> file.outputStream().use { input.copyTo(it) } }
         runCatching { makeThumb(file, video.durationMs / 2) }
-        library.addClip(sessionId, file, video.takenAt, video.durationMs, 0, video.durationMs, isSend, imported = true)
+        library.addClip(sessionId, file, video.takenAt, video.durationMs, 0, video.durationMs, kind, imported = true)
     } catch (e: Exception) {
         file.delete()
         throw e
@@ -131,9 +131,9 @@ suspend fun saveForInstagram(context: Context, clip: Clip): Uri {
 internal suspend fun updateCopy(
     context: Context, library: Library, clip: Clip,
     export: suspend (Context, Clip, String, suspend (Uri) -> Unit) -> Unit =
-        { c, it, folder, done -> export(c, it, emptyList(), folder, if (it.isSend) "Send" else "Attempt", done) },
+        { c, it, folder, done -> export(c, it, emptyList(), folder, when (it.kind) { Kind.SEND -> "Send"; Kind.GOOD -> "GoodTry"; Kind.ATTEMPT -> "Attempt" }, done) },
 ) {
-    val album = library.albums.value.of(clip.isSend)
+    val album = library.albums.value.of(clip.kind)
     val old = clip.copyUri?.let(Uri::parse)
     suspend fun remove(uri: Uri) = withContext(Dispatchers.IO) { runCatching { context.contentResolver.delete(uri, null, null) } }
     if (album == null) {

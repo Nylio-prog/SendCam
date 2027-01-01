@@ -8,6 +8,7 @@ import android.net.Uri
 import android.provider.Settings
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.Window
 import android.view.WindowManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -79,6 +80,7 @@ import com.nylio.sendcam.R
 import com.nylio.sendcam.camera.RecordController
 import com.nylio.sendcam.camera.RecordState
 import com.nylio.sendcam.data.CROP_HEIGHT
+import com.nylio.sendcam.data.Kind
 import com.nylio.sendcam.data.Library
 import com.nylio.sendcam.data.cropMiddle
 import com.nylio.sendcam.detect.Person
@@ -113,10 +115,11 @@ private fun Camera(sessionId: Long, onTrim: (Long) -> Unit, onBack: () -> Unit) 
     val controller = remember { RecordController(context.applicationContext, sessionId) }
     val state by controller.state.collectAsStateWithLifecycle()
     var view by remember { mutableStateOf<SurfaceView?>(null) }
-    var zoom by rememberSaveable { mutableFloatStateOf(1f) }
     var missed by remember { mutableStateOf(false) }
     val owner = LocalLifecycleOwner.current
     val library = Library.get(context)
+    var zoom by remember { mutableFloatStateOf(library.zoom) }
+    val dims by library.dims.collectAsStateWithLifecycle()
     val follows by library.follows.collectAsStateWithLifecycle()
     var seenAt by remember { mutableFloatStateOf(.5f) }
     LaunchedEffect(state.climber, state.ready, state.filming) {
@@ -152,22 +155,27 @@ private fun Camera(sessionId: Long, onTrim: (Long) -> Unit, onBack: () -> Unit) 
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onDispose {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            window.setBrightness(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
             controller.release()
         }
     }
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    fun rest(on: Boolean) {
+        (context as Activity).window.setBrightness(if (on) .01f else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE)
+        controller.showPicture(!on)
+    }
+    Resting(state, dims && !missed && !state.byHand && !state.rescuing && state.error == null, ::rest) { resting -> Box(Modifier.fillMaxSize().background(Color.Black)) {
         Box(Modifier.fillMaxWidth().aspectRatio(9f / 16f).align(Alignment.Center)) {
             AndroidView({ SurfaceView(it).apply { holder.setFixedSize(1920, 1080); view = this } }, Modifier.fillMaxSize())
-            Canvas(Modifier.fillMaxSize()) {
+            if (!resting) Canvas(Modifier.fillMaxSize()) {
                 drawCrop(middle)
                 state.people.forEach { drawBody(it) }
             }
         }
-        Live(state, zoom, onBack, onZoom = { zoom = it; controller.setZoom(it) }, onCorrect = controller::correct,
+        if (!resting) Live(state, zoom, onBack, onZoom = { zoom = it; controller.setZoom(it); library.zoom = it }, onCorrect = controller::correct,
             onByHand = { if (state.byHand) controller.stopByHand() else controller.startByHand() },
             onMissed = { missed = true }, onTrim = onTrim, follows = follows, onFollows = library::setFollows,
         )
-    }
+    } }
     if (missed) {
         DisposableEffect(Unit) {
             controller.holdRewind(true)
@@ -177,21 +185,34 @@ private fun Camera(sessionId: Long, onTrim: (Long) -> Unit, onBack: () -> Unit) 
     }
 }
 
+private fun Window.setBrightness(value: Float) { attributes = attributes.also { it.screenBrightness = value } }
+
+/** What the app is doing, in two or three words. */
 @Composable
-internal fun Live(
-    state: RecordState, zoom: Float, onBack: () -> Unit, onZoom: (Float) -> Unit, onCorrect: (Boolean) -> Unit, onByHand: () -> Unit,
-    onMissed: () -> Unit, onTrim: (Long) -> Unit, follows: Boolean = false, onFollows: (Boolean) -> Unit = {},
-) {
+internal fun title(state: RecordState): String {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(state.filming) { while (state.filming) { now = System.currentTimeMillis(); delay(250) } }
+    return when {
+        state.error != null -> stringResource(R.string.camera_problem)
+        state.rescuing -> stringResource(R.string.saving_climb)
+        state.filming -> stringResource(R.string.filming, seconds(maxOf(now - state.filmingSinceMs, 0)))
+        state.saved != null -> stringResource(when (state.saved.kind) { Kind.SEND -> R.string.send_saved; Kind.GOOD -> R.string.good_try_saved; Kind.ATTEMPT -> R.string.attempt_saved })
+        state.ready -> stringResource(R.string.ready)
+        else -> stringResource(R.string.fit_route)
+    }
+}
+
+@Composable
+internal fun Live(
+    state: RecordState, zoom: Float, onBack: () -> Unit, onZoom: (Float) -> Unit, onCorrect: (Kind) -> Unit, onByHand: () -> Unit,
+    onMissed: () -> Unit, onTrim: (Long) -> Unit, follows: Boolean = false, onFollows: (Boolean) -> Unit = {},
+) {
     val saved = state.saved
-    val (title, detail) = when {
-        state.error != null -> stringResource(R.string.camera_problem) to stringResource(state.error)
-        state.rescuing -> stringResource(R.string.saving_climb) to null
-        state.filming -> stringResource(R.string.filming, seconds(now - state.filmingSinceMs)) to null
-        saved != null -> stringResource(if (saved.isSend) R.string.send_saved else R.string.attempt_saved) to null
-        state.ready -> stringResource(R.string.ready) to stringResource(R.string.ready_text)
-        else -> stringResource(R.string.fit_route) to stringResource(R.string.fit_route_text)
+    val detail = when {
+        state.error != null -> stringResource(state.error)
+        state.rescuing || state.filming || saved != null -> null
+        state.ready -> stringResource(R.string.ready_text)
+        else -> stringResource(R.string.fit_route_text)
     }
     // Text on top and buttons at the bottom, both outside the 4:5 area, so the whole route stays visible.
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
@@ -200,15 +221,15 @@ internal fun Live(
                 IconButton(onBack) { Icon(Icons.Filled.Close, stringResource(R.string.stop_and_back)) }
                 if (state.filming) Box(Modifier.padding(end = 10.dp).size(14.dp).background(Rec, CircleShape))
                 Text(
-                    title, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, maxLines = 1,
-                    color = if (state.filming) Rec else if (saved?.isSend == true) Tape else Chalk, style = MaterialTheme.typography.headlineSmall.steady(),
+                    title(state), Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, maxLines = 1,
+                    color = if (state.filming) Rec else if (saved?.kind == Kind.SEND) Tape else Chalk, style = MaterialTheme.typography.headlineSmall.steady(),
                 )
             }
             if (detail != null) Text(detail, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), color = Dust, style = MaterialTheme.typography.bodyMedium)
             if (saved != null && !state.filming && !state.rescuing && state.error == null) {
                 val button = Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
                 if (saved.rescued) QuietButton(stringResource(R.string.trim_it), button) { onTrim(saved.clipId) }
-                else QuietButton(stringResource(if (saved.isSend) R.string.move_to_attempts else R.string.move_to_sends), button) { onCorrect(!saved.isSend) }
+                else KindSwitch(saved.kind, button, onCorrect)
             }
         }
         Spacer(Modifier.weight(1f))
@@ -251,16 +272,16 @@ private fun saveLast(ms: Long): String {
 /** For a climb that was not filmed, or not from the start. rewindMs is null if the phone is too full to keep the last minutes. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun MissedSheet(rewindMs: Long?, minutes: Int, onClose: () -> Unit, onSave: (Boolean) -> Unit) = ModalBottomSheet(onClose, containerColor = Panel) {
+fun MissedSheet(rewindMs: Long?, minutes: Int, onClose: () -> Unit, onSave: (Kind) -> Unit) = ModalBottomSheet(onClose, containerColor = Panel) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 20.dp).navigationBarsPadding(), Arrangement.spacedBy(14.dp)) {
         if (rewindMs != null && rewindMs >= 2000) {
             Text(saveLast(rewindMs), style = MaterialTheme.typography.headlineSmall)
             Text(stringResource(R.string.missed_text), color = Dust)
-            MainButton(stringResource(R.string.save_as_send), Modifier.fillMaxWidth()) { onSave(true) }
-            Button(
-                { onSave(false) }, Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = RoundedCornerShape(18.dp),
+            MainButton(stringResource(R.string.save_as_send), Modifier.fillMaxWidth()) { onSave(Kind.SEND) }
+            for ((kind, text) in listOf(Kind.GOOD to R.string.save_as_good, Kind.ATTEMPT to R.string.save_as_attempt)) Button(
+                { onSave(kind) }, Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = RoundedCornerShape(18.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Seam, contentColor = Chalk),
-            ) { Text(stringResource(R.string.save_as_attempt)) }
+            ) { Text(stringResource(text)) }
         } else {
             Text(stringResource(R.string.nothing_to_save), style = MaterialTheme.typography.headlineSmall)
             Text(

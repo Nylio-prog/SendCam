@@ -92,6 +92,8 @@ fun SettingsScreen(library: Library, uhd: suspend (Context) -> Boolean = { withC
         }
         val sounds by library.sounds.collectAsState()
         SwitchRow(stringResource(R.string.sounds), stringResource(R.string.sounds_text), sounds, library::setSounds)
+        val dims by library.dims.collectAsState()
+        SwitchRow(stringResource(R.string.dim_screen), stringResource(R.string.dim_screen_text), dims, library::setDims)
         Text(stringResource(R.string.gallery_albums), Modifier.padding(start = 20.dp, top = 36.dp, bottom = 4.dp), style = MaterialTheme.typography.headlineSmall)
         Text(
             stringResource(R.string.gallery_text),
@@ -106,7 +108,7 @@ fun SettingsScreen(library: Library, uhd: suspend (Context) -> Boolean = { withC
                 Text(kind.album(albums)?.let(::albumName) ?: stringResource(R.string.not_copied), color = Dust)
             }
         }
-        if (waiting > 0 && (albums.sends != null || albums.attempts != null)) Text(
+        if (waiting > 0 && (albums.sends != null || albums.good != null || albums.attempts != null)) Text(
             pluralStringResource(R.plurals.clips_waiting, waiting, waiting), Modifier.padding(horizontal = 20.dp), color = Dust,
         )
         Column(

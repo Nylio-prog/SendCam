@@ -1,5 +1,6 @@
 package com.nylio.sendcam
 
+import com.nylio.sendcam.data.Kind
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -46,6 +47,7 @@ import com.nylio.sendcam.ui.LANGUAGES
 import com.nylio.sendcam.ui.Live
 import com.nylio.sendcam.ui.MissedSheet
 import com.nylio.sendcam.ui.SendCamTheme
+import com.nylio.sendcam.ui.Resting
 import com.nylio.sendcam.ui.SessionScreen
 import com.nylio.sendcam.ui.SettingsScreen
 import kotlinx.coroutines.runBlocking
@@ -114,14 +116,15 @@ class LanguageScreensTest(private val tag: String) {
     @Test fun screens() {
         val library = Library(app)
         val s = library.newSession()
-        fun add(name: String, send: Boolean) = File(library.folder, "$name.mp4").let {
-            it.writeText("video"); library.addClip(s, it, System.currentTimeMillis(), 24_000, 5000, 17_000, send)
+        fun add(name: String, kind: Kind) = File(library.folder, "$name.mp4").let {
+            it.writeText("video"); library.addClip(s, it, System.currentTimeMillis(), 24_000, 5000, 17_000, kind)
         }
         repeat(2) {
-            add("send$it", true)
+            add("send$it", Kind.SEND)
             CropPath(1f, 0, List(240) { i -> Pt(.5f, .65f - .0015f * i) }).write(File(library.folder, "send$it.path"))
         }
-        repeat(7) { add("try$it", false) }
+        repeat(7) { add("try$it", Kind.ATTEMPT) }
+        add("good", Kind.GOOD)
         library.setDeletesAttempts(true)
         runBlocking { library.setSaved(library.sessions.value!!.single().sends.first().id, "content://saved").join() }
         val session = library.sessions.value!!.single()
@@ -141,6 +144,9 @@ class LanguageScreensTest(private val tag: String) {
         rule.onAllNodesWithContentDescription(text(R.string.clip_description, text(R.string.attempt), 12)).onFirst().performTouchInput { longClick() }
         rule.waitForIdle()
         check("selected")
+        rule.onNodeWithText(text(R.string.move)).performClick()
+        rule.waitForIdle()
+        check("move")
         show { SettingsScreen(library, { true }) {} }
         check("settings")
         rule.onNodeWithText(text(R.string.language)).performScrollTo()
@@ -155,9 +161,17 @@ class LanguageScreensTest(private val tag: String) {
         }
         val ready = RecordState(widest = .6f, closest = 30f)
         live("film", ready)
-        live("film_send", ready.copy(saved = Saved(1, true)))
-        live("film_attempt", ready.copy(saved = Saved(1, false)))
-        live("film_rescued", ready.copy(saved = Saved(1, false, rescued = true)))
+        live("film_send", ready.copy(saved = Saved(1, Kind.SEND)))
+        live("film_attempt", ready.copy(saved = Saved(1, Kind.ATTEMPT)))
+        live("film_good", ready.copy(saved = Saved(1, Kind.GOOD)))
+        live("film_rescued", ready.copy(saved = Saved(1, Kind.ATTEMPT, rescued = true)))
+        rule.mainClock.autoAdvance = false
+        page = { Resting(ready, true, {}) { } }
+        Snapshot.sendApplyNotifications()
+        rule.mainClock.advanceTimeBy(31_000)
+        rule.onNodeWithText(text(R.string.tap_to_see)).assertExists()
+        check("film_dark")
+        rule.mainClock.autoAdvance = true
         show { MissedSheet(120_000, 2, {}) {} }
         check("missed")
         show {}

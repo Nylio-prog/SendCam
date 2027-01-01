@@ -44,7 +44,7 @@ class RecorderTest {
         val activity = instrumentation.startActivitySync(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         val lateBy = Collections.synchronizedList(mutableListOf<Double>())
         var error: Int? = null
-        val recorder = Recorder(context, { _, timeUs -> lateBy += System.nanoTime() / 1e9 - timeUs / 1e6 }, quality = quality) { error = it }
+        val recorder = Recorder(context, { shot -> lateBy += System.nanoTime() / 1e9 - shot.t }, quality = quality) { error = it }
         val texture = SurfaceTexture(0).apply { setDefaultBufferSize(1920, 1080); detachFromGLContext() }
         val file = File(context.cacheDir, "recorder_test.mp4")
         try {

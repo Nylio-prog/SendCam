@@ -33,6 +33,7 @@ import com.nylio.sendcam.data.DEFAULT_ALBUM
 
 enum class Copies(@StringRes val title: Int, val album: (Albums) -> String?, val with: (Albums, String?) -> Albums) {
     Sends(R.string.sends, { it.sends }, { all, album -> all.copy(sends = album) }),
+    Good(R.string.good_tries, { it.good }, { all, album -> all.copy(good = album) }),
     Attempts(R.string.attempts, { it.attempts }, { all, album -> all.copy(attempts = album) }),
     Instagram(R.string.saved_for_instagram, { it.instagram }, { all, album -> all.copy(instagram = album ?: DEFAULT_ALBUM) }),
 }

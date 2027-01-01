@@ -6,7 +6,6 @@
     <string name="cancel">Cancelar</string>
     <string name="delete">Excluir</string>
     <string name="keep">Manter</string>
-    <string name="save">Salvar</string>
     <string name="choose">Escolher</string>
     <string name="settings">Configurações</string>
     <string name="send">Cadena</string>
@@ -80,7 +79,7 @@
         <item quantity="one">%d vídeo antigo excluído.</item>
         <item quantity="other">%d vídeos antigos excluídos.</item>
     </plurals>
-    <string name="attempts_note">As tentativas são excluídas após 24 horas. Toque e segure uma para movê-la para as cadenas.</string>
+    <string name="attempts_note">As tentativas são excluídas após 24 horas. Toque e segure uma para movê-la para as boas tentativas.</string>
     <string name="hours_left">Restam %d h</string>
     <string name="under_an_hour">Menos de 1 h</string>
     <string name="select">Selecionar</string>
@@ -156,13 +155,13 @@
     <string name="open_instagram">Abrir Instagram</string>
     <string name="share_other">Compartilhar</string>
     <string name="delete_after_24">Excluir tentativas após 24 horas</string>
-    <string name="only_inside">As cadenas são mantidas. Tentativas excluídas não podem ser recuperadas.</string>
-    <string name="copies_not_deleted">As cadenas e as cópias da galeria são mantidas.</string>
+    <string name="only_inside">As cadenas e as boas tentativas são mantidas. Tentativas excluídas não podem ser recuperadas.</string>
+    <string name="copies_not_deleted">As cadenas, as boas tentativas e as cópias da galeria são mantidas.</string>
     <plurals name="delete_attempts_title">
         <item quantity="one">Excluir %d tentativa agora?</item>
         <item quantity="other">Excluir %d tentativas agora?</item>
     </plurals>
-    <string name="delete_attempts_text">Elas têm mais de 24 horas. Para manter uma, mova-a antes para as cadenas.</string>
+    <string name="delete_attempts_text">Elas têm mais de 24 horas. Para manter uma, mova-a antes para as boas tentativas.</string>
     <string name="video_quality">Qualidade do vídeo</string>
     <string name="quality_line">%1$s, cerca de %2$d MB por minuto</string>
     <string name="no_4k">4K não está disponível neste celular.</string>
@@ -197,4 +196,14 @@
     <string name="follow_climber">O enquadramento segue você</string>
     <string name="sounds">Sons</string>
     <string name="sounds_text">Quando a filmagem começa e quando uma escalada é salva</string>
+    <string name="good_try">Boa tentativa</string>
+    <string name="good_tries">Boas</string>
+    <string name="good_try_saved">Boa tentativa salva</string>
+    <string name="move">Mover</string>
+    <string name="move_to_good">Mover para boas tentativas</string>
+    <string name="save_as_good">Salvar como boa tentativa</string>
+    <string name="no_good">Nenhuma boa tentativa ainda. Mova para cá as tentativas que quer manter.</string>
+    <string name="dim_screen">Escurecer a tela</string>
+    <string name="dim_screen_text">Economiza bateria com a câmera ligada. Toque para ver a imagem de novo.</string>
+    <string name="tap_to_see">Toque para ver a câmera</string>
 </resources>

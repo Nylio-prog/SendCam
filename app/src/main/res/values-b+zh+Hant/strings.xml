@@ -6,7 +6,6 @@
     <string name="cancel">取消</string>
     <string name="delete">刪除</string>
     <string name="keep">保留</string>
-    <string name="save">儲存</string>
     <string name="choose">選擇</string>
     <string name="settings">設定</string>
     <string name="send">完攀</string>
@@ -71,7 +70,7 @@
     <plurals name="older_deleted">
         <item quantity="other">已刪除 %d 部舊影片。</item>
     </plurals>
-    <string name="attempts_note">嘗試會在 24 小時後刪除。長按即可移到完攀。</string>
+    <string name="attempts_note">嘗試會在 24 小時後刪除。長按即可移到好嘗試。</string>
     <string name="hours_left">剩 %d 小時</string>
     <string name="under_an_hour">不到 1 小時</string>
     <string name="select">選取</string>
@@ -144,12 +143,12 @@
     <string name="open_instagram">開啟 Instagram</string>
     <string name="share_other">分享</string>
     <string name="delete_after_24">24 小時後刪除嘗試</string>
-    <string name="only_inside">完攀會保留。刪除的嘗試無法復原。</string>
-    <string name="copies_not_deleted">完攀和相簿中的副本會保留。</string>
+    <string name="only_inside">完攀和好嘗試會保留。刪除的嘗試無法復原。</string>
+    <string name="copies_not_deleted">完攀、好嘗試和相簿中的副本會保留。</string>
     <plurals name="delete_attempts_title">
         <item quantity="other">現在要刪除 %d 次嘗試嗎？</item>
     </plurals>
-    <string name="delete_attempts_text">這些嘗試已超過 24 小時。如要保留，請先移到完攀。</string>
+    <string name="delete_attempts_text">這些嘗試已超過 24 小時。如要保留，請先移到好嘗試。</string>
     <string name="video_quality">影片畫質</string>
     <string name="quality_line">%1$s，每分鐘約 %2$d MB</string>
     <string name="no_4k">這支手機不支援 4K。</string>
@@ -183,4 +182,14 @@
     <string name="follow_climber">裁切畫面跟隨你</string>
     <string name="sounds">提示音</string>
     <string name="sounds_text">開始拍攝和儲存攀爬時</string>
+    <string name="good_try">好嘗試</string>
+    <string name="good_tries">好嘗試</string>
+    <string name="good_try_saved">好嘗試已儲存</string>
+    <string name="move">移動</string>
+    <string name="move_to_good">移到好嘗試</string>
+    <string name="save_as_good">儲存為好嘗試</string>
+    <string name="no_good">還沒有好嘗試。把想保留的嘗試移到這裡。</string>
+    <string name="dim_screen">調暗螢幕</string>
+    <string name="dim_screen_text">相機開啟時省電。點一下即可重新看到畫面。</string>
+    <string name="tap_to_see">點一下查看相機畫面</string>
 </resources>

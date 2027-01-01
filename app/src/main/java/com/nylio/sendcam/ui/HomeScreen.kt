@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.nylio.sendcam.R
 import com.nylio.sendcam.data.Clip
+import com.nylio.sendcam.data.Kind
 import com.nylio.sendcam.data.Session
 import com.nylio.sendcam.data.loadThumb
 import java.time.LocalDate
@@ -125,12 +126,12 @@ private fun SessionRow(session: Session, onClick: () -> Unit) {
             Text(session.date.format(DateTimeFormatter.ofPattern("EEE", textLocale())), color = Dust, style = MaterialTheme.typography.titleMedium)
         }
         Column(Modifier.weight(1f)) {
-            val strip = (session.sends + session.attempts).take(5)
+            val strip = (session.sends + session.good + session.attempts).take(5)
             if (strip.isEmpty()) {
                 Box(Modifier.height(116.dp), Alignment.CenterStart) { Text(if (session.isEmpty) stringResource(R.string.nothing_filmed) else stringResource(R.string.videos_deleted), color = Dust) }
             } else {
                 Row(Modifier.height(116.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    strip.forEach { Thumb(it, Modifier.width(65.dp).height(116.dp), dim = !it.isSend) }
+                    strip.forEach { Thumb(it, Modifier.width(65.dp).height(116.dp), dim = it.kind == Kind.ATTEMPT) }
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -139,11 +140,11 @@ private fun SessionRow(session: Session, onClick: () -> Unit) {
                     pluralStringResource(R.plurals.n_sends, session.sends.size, session.sends.size), color = if (session.sends.isEmpty()) Dust else Tape,
                     style = MaterialTheme.typography.titleMedium,
                 )
-                if (session.attemptCount > 0) {
+                if (session.tries > 0) {
                     Spacer(Modifier.width(16.dp))
-                    val attempts = pluralStringResource(R.plurals.n_attempts, session.attemptCount, session.attemptCount)
-                    ChalkTally(session.attemptCount, Modifier.semantics { contentDescription = attempts }, max = 20)
-                    Text("${session.attemptCount}", color = Dust, style = MaterialTheme.typography.titleMedium)
+                    val attempts = pluralStringResource(R.plurals.n_attempts, session.tries, session.tries)
+                    ChalkTally(session.tries, Modifier.semantics { contentDescription = attempts }, max = 20)
+                    Text("${session.tries}", color = Dust, style = MaterialTheme.typography.titleMedium)
                 }
             }
         }

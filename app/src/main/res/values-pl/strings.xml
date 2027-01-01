@@ -6,7 +6,6 @@
     <string name="cancel">Anuluj</string>
     <string name="delete">Usuń</string>
     <string name="keep">Zachowaj</string>
-    <string name="save">Zapisz</string>
     <string name="choose">Wybierz</string>
     <string name="settings">Ustawienia</string>
     <string name="send">Przejście</string>
@@ -88,7 +87,7 @@
     <plurals name="older_deleted">
         <item quantity="other">Usunięte starsze filmy: %d.</item>
     </plurals>
-    <string name="attempts_note">Próby są usuwane po 24 godzinach. Przytrzymaj próbę, aby przenieść ją do przejść.</string>
+    <string name="attempts_note">Próby są usuwane po 24 godzinach. Przytrzymaj próbę, aby przenieść ją do dobrych prób.</string>
     <string name="hours_left">Jeszcze %d godz.</string>
     <string name="under_an_hour">Poniżej 1 godz.</string>
     <string name="select">Wybierz</string>
@@ -165,15 +164,15 @@
     <string name="open_instagram">Otwórz Instagram</string>
     <string name="share_other">Udostępnij</string>
     <string name="delete_after_24">Usuwaj próby po 24 godzinach</string>
-    <string name="only_inside">Przejścia zostają. Usuniętych prób nie można odzyskać.</string>
-    <string name="copies_not_deleted">Przejścia i kopie w galerii zostają.</string>
+    <string name="only_inside">Przejścia i dobre próby zostają. Usuniętych prób nie można odzyskać.</string>
+    <string name="copies_not_deleted">Przejścia, dobre próby i kopie w galerii zostają.</string>
     <plurals name="delete_attempts_title">
         <item quantity="one">Usunąć teraz %d próbę?</item>
         <item quantity="few">Usunąć teraz %d próby?</item>
         <item quantity="many">Usunąć teraz %d prób?</item>
         <item quantity="other">Usunąć teraz %d próby?</item>
     </plurals>
-    <string name="delete_attempts_text">Mają ponad 24 godziny. Aby którąś zachować, najpierw przenieś ją do przejść.</string>
+    <string name="delete_attempts_text">Mają ponad 24 godziny. Aby którąś zachować, najpierw przenieś ją do dobrych prób.</string>
     <string name="video_quality">Jakość wideo</string>
     <string name="quality_line">%1$s, około %2$d MB na minutę</string>
     <string name="no_4k">4K nie jest dostępne na tym telefonie.</string>
@@ -207,4 +206,14 @@
     <string name="follow_climber">Kadr podąża za tobą</string>
     <string name="sounds">Dźwięki</string>
     <string name="sounds_text">Gdy zaczyna się nagrywanie i gdy wspinaczka jest zapisana</string>
+    <string name="good_try">Dobra próba</string>
+    <string name="good_tries">Dobre próby</string>
+    <string name="good_try_saved">Zapisano dobrą próbę</string>
+    <string name="move">Przenieś</string>
+    <string name="move_to_good">Do dobrych prób</string>
+    <string name="save_as_good">Zapisz jako dobrą próbę</string>
+    <string name="no_good">Nie ma jeszcze dobrych prób. Przenieś tu próby, które chcesz zachować.</string>
+    <string name="dim_screen">Przyciemniaj ekran</string>
+    <string name="dim_screen_text">Oszczędza baterię, gdy kamera działa. Dotknij, aby znów zobaczyć obraz.</string>
+    <string name="tap_to_see">Dotknij, aby zobaczyć obraz</string>
 </resources>

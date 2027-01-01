@@ -23,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +46,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.nylio.sendcam.R
+import com.nylio.sendcam.data.Kind
 import com.nylio.sendcam.data.Library
 import com.nylio.sendcam.data.Session
 import com.nylio.sendcam.data.VideoInfo
@@ -61,7 +61,7 @@ import java.time.ZoneId
 import kotlinx.coroutines.launch
 
 /** takenAt: when it was filmed, corrected by the user or not. session: null for a new session on that day. */
-private data class Entry(val video: VideoInfo, val takenAt: Long, val session: Long?, val isSend: Boolean)
+private data class Entry(val video: VideoInfo, val takenAt: Long, val session: Long?, val kind: Kind)
 
 /** The videos that go into the same session. */
 private data class Group(val session: Long?, val day: LocalDate)
@@ -87,7 +87,7 @@ fun ImportScreen(uris: List<Uri>, sessions: List<Session>, library: Library, onD
     }
     LaunchedEffect(Unit) {
         val videos = uris.mapNotNull { readVideo(context, it) }.sortedBy { it.takenAt }
-        entries += videos.map { Entry(it, it.takenAt, sessionFor(it.takenAt, sessions)?.id, false) }
+        entries += videos.map { Entry(it, it.takenAt, sessionFor(it.takenAt, sessions)?.id, Kind.ATTEMPT) }
         val unreadable = uris.size - videos.size
         if (unreadable > 0) problem = context.resources.getQuantityString(R.plurals.unreadable, unreadable, unreadable)
         reading = false
@@ -101,7 +101,7 @@ fun ImportScreen(uris: List<Uri>, sessions: List<Session>, library: Library, onD
             working = context.getString(R.string.importing, i + 1, entries.size)
             val id = e.session ?: created.getOrPut(dateOf(e.takenAt)) { library.newSession(e.takenAt) }
             try {
-                importVideo(context, e.video.copy(takenAt = e.takenAt), id, e.isSend)
+                importVideo(context, e.video.copy(takenAt = e.takenAt), id, e.kind)
                 last = id
             } catch (x: Exception) {
                 Log.e("Import", "copy", x)
@@ -132,7 +132,7 @@ fun ImportScreen(uris: List<Uri>, sessions: List<Session>, library: Library, onD
                         TextButton({ dating = videos }, enabled = working == null) { Text(stringResource(R.string.change_day)) }
                     }
                 }
-                items(videos, key = { "${entries[it].video.uri} $it" }) { i -> VideoRow(entries[i], working == null, { choosing = i }) { entries[i] = entries[i].copy(isSend = it) } }
+                items(videos, key = { "${entries[it].video.uri} $it" }) { i -> VideoRow(entries[i], working == null, { choosing = i }) { entries[i] = entries[i].copy(kind = it) } }
             }
         }
         MainButton(
@@ -161,7 +161,7 @@ fun ImportScreen(uris: List<Uri>, sessions: List<Session>, library: Library, onD
 }
 
 @Composable
-private fun VideoRow(e: Entry, enabled: Boolean, onMove: () -> Unit, onSend: (Boolean) -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+private fun VideoRow(e: Entry, enabled: Boolean, onMove: () -> Unit, onKind: (Kind) -> Unit) = Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
     Box(Modifier.width(72.dp).height(128.dp).clip(RoundedCornerShape(8.dp)).background(Panel)) {
         e.video.thumb?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
     }
@@ -172,10 +172,7 @@ private fun VideoRow(e: Entry, enabled: Boolean, onMove: () -> Unit, onSend: (Bo
             ) else stringResource(R.string.no_date),
             color = Dust, style = MaterialTheme.typography.bodyMedium,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(e.isSend, { onSend(true) }, { Text(stringResource(R.string.send)) }, enabled = enabled)
-            FilterChip(!e.isSend, { onSend(false) }, { Text(stringResource(R.string.attempt)) }, enabled = enabled)
-        }
+        KindSwitch(e.kind, Modifier.fillMaxWidth().padding(vertical = 4.dp)) { if (enabled) onKind(it) }
         TextButton(onMove, enabled = enabled, contentPadding = PaddingValues(0.dp)) { Text(stringResource(R.string.move_to_session), color = Chalk) }
     }
 }

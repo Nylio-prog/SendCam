@@ -7,6 +7,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.nylio.sendcam.detect.ClimbDetector
 import com.nylio.sendcam.detect.Event
+import com.nylio.sendcam.detect.Pace
+import com.nylio.sendcam.detect.Shot
 import com.nylio.sendcam.detect.BodyFinder
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -35,12 +37,20 @@ class ReplayTest {
         for (video in videos) BodyFinder(context).use { finder ->
             val detector = ClimbDetector()
             val times = mutableListOf<Long>()
+            var busy = 0L
+            var pictures = 0
             val found = mutableListOf<String>()
             val poses = StringBuilder()
             fun add() = detector.nextClimb().let { found += "%.1f-%.1f %s, let go %.1f".format(it.start, it.end, it.result, it.letGo) }
             frames(video) { i, picture ->
+                pictures++
                 val t0 = System.nanoTime()
-                val people = finder.find(picture)
+                // as the app looks at them: only some while nobody climbs
+                val pixels = IntArray(picture.width * picture.height).also { picture.getPixels(it, 0, picture.width, 0, 0, picture.width, picture.height) }
+                val light = Pace.light(picture.width, picture.height) { x, y -> pixels[y * picture.width + x].let { (77 * (it shr 16 and 255) + 150 * (it shr 8 and 255) + 29 * (it and 255)) shr 8 } }
+                val people = finder.find(Shot(i / 10.0, light) { picture }, detector.climb != null, detector.climber)
+                busy += System.nanoTime() - t0
+                if (people == null) return@frames
                 times += (System.nanoTime() - t0) / 1_000_000
                 people.ifEmpty { listOf(null) }.forEach { p -> poses.appendLine("${i / 10.0}" + p?.points.orEmpty().joinToString("") { ",%.5f,%.5f".format(java.util.Locale.ROOT, it.x, it.y) }) }
                 if (detector.step(i / 10.0, people) == Event.END) add()
@@ -50,7 +60,7 @@ class ReplayTest {
             // what the phone sees, for prototype/evaluate.py (tools/pull_poses.sh)
             File(context.getExternalFilesDir(null), "${video.nameWithoutExtension}.csv").writeText("$poses")
             times.sort()
-            Log.i("Replay", "${video.name}: $found, pose ${times[times.size / 2]} ms, slowest 5% ${times[times.size * 95 / 100]} ms")
+            Log.i("Replay", "${video.name}: $found, pose ${times[times.size / 2]} ms, slowest 5% ${times[times.size * 95 / 100]} ms, busy ${busy / 1_000_000 / pictures}% of the time")
         }
     }
 }

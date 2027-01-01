@@ -154,8 +154,7 @@ fun ClipScreen(clip: Clip, sessions: List<Session>, library: Library, onBack: ()
     Column(Modifier.fillMaxSize().background(Wall).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
-            Text(if (clip.isSend) stringResource(R.string.send) else stringResource(R.string.attempt), color = if (clip.isSend) Tape else Chalk, style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.weight(1f))
+            KindSwitch(clip.kind, Modifier.weight(1f)) { library.setKind(listOf(clip.id), it) }
             Box {
                 IconButton({ menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more)) }
                 DropdownMenu(menu, { menu = false }) {
@@ -248,10 +247,7 @@ fun ClipScreen(clip: Clip, sessions: List<Session>, library: Library, onBack: ()
             if (cutFailed) Text(stringResource(R.string.rest_not_deleted))
             if (clip.unsure) Text(stringResource(R.string.check_ends), color = Dust)
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), Arrangement.spacedBy(10.dp)) {
-            QuietButton(if (clip.isSend) stringResource(R.string.move_to_attempts) else stringResource(R.string.move_to_sends), Modifier.weight(1f)) { library.setSend(listOf(clip.id), !clip.isSend) }
-            MainButton(stringResource(R.string.save), Modifier) { player.pause(); saving = true }
-        }
+        MainButton(stringResource(R.string.save_for_instagram), Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) { player.pause(); saving = true }
     }
     if (saving) SaveSheet(listOf(clip)) { saving = false }
     if (deleting) AlertDialog(

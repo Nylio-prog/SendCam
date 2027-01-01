@@ -15,7 +15,9 @@ An Android app that films your boulder attempts by itself. Place your phone and 
 - **The crop can follow you.** *Follow*, off by default, moves the 4:5 crop calmly along with the climber. In 4K it also zooms in a little, as long as the whole body fits. It can be turned on or off for each clip later, and moving the crop by hand turns it off. Imported videos and climbs saved with *Missed a climb?* keep a still crop.
 - **Soft sounds** when filming starts and when a climb is saved, one for a send and one for an attempt. They play in earbuds if there are any, and music goes on. They can be turned off.
 - **Guesses sends:** both hands near the top of the picture. After each climb, one tap corrects a wrong guess.
-- **Sessions by date**, each with a tab for sends and one for attempts. Clips can be moved, trimmed again or deleted.
+- **Sessions by date**, each with a tab for sends, one for good tries and one for attempts. *Good tries* are the ones worth keeping although they were no send: they are never deleted by themselves. Clips can be moved, trimmed again or deleted.
+- **Saves battery.** The screen goes dark after 30 seconds without a touch (can be turned off), and comes back with a tap or for a moment when a clip is saved. The models look at fewer pictures while you wait, and hardly at any while nothing moves.
+- **Keeps your zoom** for the next time.
 - **Saves space, if you want.** Everything is kept by default. A setting deletes the videos of attempts after 24 hours; the session keeps their number, and sends are never deleted. Copies in the gallery stay.
 - **Player:** drag along a strip of pictures to move the time, drag its ends to trim. *Delete the rest* makes the trim final and frees the space. Slow motion, and sound on or off for playing and saving.
 - **Gallery albums.** Every climb filmed is also copied to the album *SendCam*, trimmed and in full 9:16, so that it can be backed up. Sends and attempts can each go to another album, or not be copied. The copy follows when a clip is trimmed again or moved. Copies are made while the camera is off.
@@ -36,6 +38,8 @@ Everything runs on the phone. Nothing is uploaded, clips are kept in the app's o
 6. **Following:** with each clip, the app keeps where the middle of the crop is every 0.1 seconds ([`CropPath.kt`](app/src/main/java/com/nylio/sendcam/data/CropPath.kt)). It is worked out after the climb, so it can ignore small movements and begin to move just before the climber does.
 7. **Sounds:** when the phone's own speaker plays one, the microphone hears it too. For that moment, the sound of the moment before is repeated in the video ([`Cues.kt`](app/src/main/java/com/nylio/sendcam/camera/Cues.kt)).
 8. **Learning:** for each climb it films, the app keeps what it decided, what you changed, and the movements as numbers (at most 500 climbs, well under 100 KB for a minute, no pictures) ([`Habits.kt`](app/src/main/java/com/nylio/sendcam/data/Habits.kt)). They never leave the phone, unless you copy them to a computer to improve the detector (`tools/pull_moves.sh`, then `evaluate.py mine`). When you delete a clip, its movements are deleted too.
+
+9. **Battery:** during a climb the models look at 10 pictures per second, at 5 while the climber waits, and at 2 while nobody is there. Pictures in which nothing moved are not looked at, except one now and then. Once the climber is known, nobody else is followed (`Pace` and `Tracker` in [`Tracker.kt`](app/src/main/java/com/nylio/sendcam/detect/Tracker.kt)).
 
 It assumes that you are the only one climbing in the picture.
 
@@ -68,14 +72,15 @@ Until version 0.12 the app used MediaPipe Pose, which found the climber in 94% o
 
 On a Galaxy S23 the models take 60 to 95 ms per picture (median per recording, camera off), and the slowest 5% up to 240 ms. There are 100 ms per picture, and the detector still works with 5 pictures per second. With the poses found by the phone, all 19 climbs of the recordings are found, with one extra clip and no send taken for an attempt or the other way round. The speed while filming has not been measured yet.
 
+Looking at fewer pictures while waiting (`saving.py`) halves the work of the models in the parts of these recordings where nobody climbs, and finds the same 23 climbs, with the same extra one and none taken for the wrong kind. One end is then 1.3 s late instead of none. How much longer the battery lasts has not been measured yet.
+
 Known limits:
 
-- The models have only run on the PC so far.
 - Other climbers passing in front of you have not been tested.
 - Only one recording shows a climber letting go of the top, so that moment is hardly tested.
 - Standing on a low foothold with straight legs before climbing can look like standing on the ground: 1 of 23 clips starts late. The missing seconds are in the file, and the trim handles bring them back.
 - Only 4 sends were tested.
-- Not used in a real session yet. The recordings were played through the detector on the phone, and filming was tested with the real camera and a scripted climber (`AutoFilmTest`).
+- In a first real session, climbs of a smaller climber and of loosely framed routes began or ended at the wrong moment, and tops were missed. This is the next step.
 
 ## Run the prototype
 
@@ -88,6 +93,7 @@ cp ../app/src/main/assets/*.onnx ../models/    # downloaded by the first build o
 uv run python -m sendcam.rtm ../data/videos/01_name.mp4 ../models/rtmpose_m_feet.onnx ../models/yolox_nano.onnx ../data/poses/01_name_rtm.npz
 uv run python evaluate.py rtm    # compare with the annotated times
 uv run python stress.py rtm      # the same in worse conditions
+uv run python saving.py now 10/s # how much work the models have, and what it changes
 uv run python -m pytest
 ```
 
@@ -95,8 +101,9 @@ Videos, poses and models are git-ignored. `clips.json` and `data/raw.json` (loca
 
 ## Next steps
 
-1. Use it in a real session, and see how it copes with other climbers in the picture.
-2. Find the climbs in imported videos, instead of importing them as one clip. Now possible, as no holds need to be marked.
+1. Better detection for smaller climbers and loosely framed routes, with the recordings of real sessions: when a climb starts and ends, and the top. If that is not enough: optional marks for the start and the top hold.
+2. Measure the battery on the phone, then decide about the camera itself (fewer pictures while nobody is there) and the chip for AI models.
+3. Find the climbs in imported videos, instead of importing them as one clip. Now possible, as no holds need to be marked.
 
 RTMPose and YOLOX are under the Apache license 2.0 (see `licenses/`).
 

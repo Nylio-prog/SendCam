@@ -6,7 +6,6 @@
     <string name="cancel">Batal</string>
     <string name="delete">Hapus</string>
     <string name="keep">Simpan saja</string>
-    <string name="save">Simpan</string>
     <string name="choose">Pilih</string>
     <string name="settings">Setelan</string>
     <string name="send">Top</string>
@@ -71,7 +70,7 @@
     <plurals name="older_deleted">
         <item quantity="other">%d video lama dihapus.</item>
     </plurals>
-    <string name="attempts_note">Percobaan dihapus setelah 24 jam. Tahan salah satu untuk memindahkannya ke top.</string>
+    <string name="attempts_note">Percobaan dihapus setelah 24 jam. Tahan salah satu untuk memindahkannya ke nyaris top.</string>
     <string name="hours_left">Sisa %d jam</string>
     <string name="under_an_hour">Kurang dari 1 jam</string>
     <string name="select">Pilih</string>
@@ -144,12 +143,12 @@
     <string name="open_instagram">Buka Instagram</string>
     <string name="share_other">Bagikan</string>
     <string name="delete_after_24">Hapus percobaan setelah 24 jam</string>
-    <string name="only_inside">Top disimpan. Percobaan yang dihapus tidak bisa dipulihkan.</string>
-    <string name="copies_not_deleted">Top dan salinan di galeri tetap ada.</string>
+    <string name="only_inside">Top dan nyaris top disimpan. Percobaan yang dihapus tidak bisa dipulihkan.</string>
+    <string name="copies_not_deleted">Top, nyaris top, dan salinan di galeri tetap ada.</string>
     <plurals name="delete_attempts_title">
         <item quantity="other">Hapus %d percobaan sekarang?</item>
     </plurals>
-    <string name="delete_attempts_text">Usianya lebih dari 24 jam. Untuk menyimpan salah satunya, pindahkan dulu ke top.</string>
+    <string name="delete_attempts_text">Usianya lebih dari 24 jam. Untuk menyimpan salah satunya, pindahkan dulu ke nyaris top.</string>
     <string name="video_quality">Kualitas video</string>
     <string name="quality_line">%1$s, sekitar %2$d MB per menit</string>
     <string name="no_4k">4K tidak tersedia di ponsel ini.</string>
@@ -183,4 +182,14 @@
     <string name="follow_climber">Bingkai mengikutimu</string>
     <string name="sounds">Suara</string>
     <string name="sounds_text">Saat perekaman mulai dan saat panjatan tersimpan</string>
+    <string name="good_try">Nyaris top</string>
+    <string name="good_tries">Nyaris top</string>
+    <string name="good_try_saved">Nyaris top tersimpan</string>
+    <string name="move">Pindahkan</string>
+    <string name="move_to_good">Ke nyaris top</string>
+    <string name="save_as_good">Simpan sebagai nyaris top</string>
+    <string name="no_good">Belum ada yang nyaris top. Pindahkan percobaan yang ingin disimpan ke sini.</string>
+    <string name="dim_screen">Redupkan layar</string>
+    <string name="dim_screen_text">Menghemat baterai saat kamera aktif. Ketuk untuk melihat gambar lagi.</string>
+    <string name="tap_to_see">Ketuk untuk melihat kamera</string>
 </resources>

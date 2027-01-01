@@ -1,5 +1,6 @@
 package com.nylio.sendcam
 
+import com.nylio.sendcam.data.Kind
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -51,12 +53,12 @@ import java.io.File
 class FilmingScreenTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
     private var zoom by mutableFloatStateOf(1f)
-    private var state by mutableStateOf(RecordState(widest = .6f, closest = 30f, saved = Saved(1, false)))
+    private var state by mutableStateOf(RecordState(widest = .6f, closest = 30f, saved = Saved(1, Kind.ATTEMPT)))
 
     private var missed by mutableStateOf(false)
     private var rewindMs: Long? = 120_000
-    private var corrected: Boolean? = null
-    private var rescued: Boolean? = null
+    private var corrected: Kind? = null
+    private var rescued: Kind? = null
     private var trimmed = 0L
     private var follows by mutableStateOf(false)
 
@@ -83,14 +85,17 @@ class FilmingScreenTest {
     }
 
     @Test fun missedClimbCanBeSaved() {
-        rule.onNodeWithText("Move to sends").performClick()
-        assertEquals(true, corrected)
+        rule.onNodeWithText("Attempt").assertIsSelected()
+        rule.onNodeWithText("Good try").performClick()
+        assertEquals(Kind.GOOD, corrected)
+        rule.onNodeWithText("Send").performClick()
+        assertEquals(Kind.SEND, corrected)
         rule.onNodeWithText("Missed a climb?").performClick()
         rule.onNodeWithText("Save the last 2 min?").assertExists()
         rule.onNodeWithText("Save as attempt").performClick()
         rule.waitForIdle()
-        assertEquals(false, rescued)
-        state = state.copy(saved = Saved(7, false, rescued = true)); rule.waitForIdle()
+        assertEquals(Kind.ATTEMPT, rescued)
+        state = state.copy(saved = Saved(7, Kind.ATTEMPT, rescued = true)); rule.waitForIdle()
         picture("rescued")
         rule.onNodeWithText("Trim").performClick()
         assertEquals(7L, trimmed)

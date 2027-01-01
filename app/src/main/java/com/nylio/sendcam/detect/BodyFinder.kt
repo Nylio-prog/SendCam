@@ -11,8 +11,12 @@ import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.nio.channels.FileChannel
 
+/** One picture of the camera. t in seconds. Only turned into a bitmap if it is looked at, as that takes battery too. */
+class Shot(val t: Double, val light: FloatArray, val picture: () -> Bitmap)
+
 interface PeopleFinder : AutoCloseable {
-    fun find(picture: Bitmap): List<Person>
+    /** Null if this picture was not looked at. climber: who of the people found before is the climber. */
+    fun find(shot: Shot, climbing: Boolean, climber: Person?): List<Person>?
 }
 
 /** Finds the bodies of people in upright pictures that follow each other. Not thread safe: create and use it on one thread. */
@@ -20,14 +24,25 @@ class BodyFinder(context: Context) : PeopleFinder {
     private val people = Yolox(context.model("yolox_nano.onnx"))
     private val pose = RtmPose(context.model("rtmpose_m_feet.onnx"))
     private val tracker = Tracker(pose::find, people::find)
+    private val pace = Pace()
     private var pixels = IntArray(0)
+    private var last = emptyList<Pair<Person, Body>>()
 
-    override fun find(picture: Bitmap): List<Person> {
+    override fun find(shot: Shot, climbing: Boolean, climber: Person?): List<Person>? =
+        when (pace.next(shot.t, shot.light, climbing, last.isNotEmpty())) {
+            Pace.Do.LOOK -> look(shot.picture(), climber)
+            Pace.Do.SAME -> last.map { it.first }
+            Pace.Do.SKIP -> null
+        }
+
+    /** Looks at the picture in any case. */
+    fun look(picture: Bitmap, climber: Person? = null): List<Person> {
         val w = picture.width
         val h = picture.height
         if (pixels.size != w * h) pixels = IntArray(w * h)
         picture.getPixels(pixels, 0, w, 0, 0, w, h)
-        return tracker.find(Picture(w, h, pixels)).map { it.toPerson(w, h) }
+        last = tracker.find(Picture(w, h, pixels), last.find { it.first === climber }?.second).map { it.toPerson(w, h) to it }
+        return last.map { it.first }
     }
 
     override fun close() {

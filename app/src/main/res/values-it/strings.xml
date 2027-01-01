@@ -6,7 +6,6 @@
     <string name="cancel">Annulla</string>
     <string name="delete">Elimina</string>
     <string name="keep">Mantieni</string>
-    <string name="save">Salva</string>
     <string name="choose">Scegli</string>
     <string name="settings">Impostazioni</string>
     <string name="send">Chiuso</string>
@@ -75,7 +74,7 @@
         <item quantity="one">%d vecchio video eliminato.</item>
         <item quantity="other">%d vecchi video eliminati.</item>
     </plurals>
-    <string name="attempts_note">I tentativi vengono eliminati dopo 24 ore. Tieni premuto per spostarne uno nei chiusi.</string>
+    <string name="attempts_note">I tentativi vengono eliminati dopo 24 ore. Tieni premuto per spostarne uno nei bei tentativi.</string>
     <string name="hours_left">Ancora %d h</string>
     <string name="under_an_hour">Meno di 1 h</string>
     <string name="select">Seleziona</string>
@@ -150,13 +149,13 @@
     <string name="open_instagram">Apri Instagram</string>
     <string name="share_other">Condividi</string>
     <string name="delete_after_24">Elimina i tentativi dopo 24 ore</string>
-    <string name="only_inside">I chiusi restano. I tentativi eliminati non si possono recuperare.</string>
-    <string name="copies_not_deleted">I chiusi e le copie nella galleria restano.</string>
+    <string name="only_inside">I chiusi e i bei tentativi restano. I tentativi eliminati non si possono recuperare.</string>
+    <string name="copies_not_deleted">I chiusi, i bei tentativi e le copie nella galleria restano.</string>
     <plurals name="delete_attempts_title">
         <item quantity="one">Eliminare %d tentativo adesso?</item>
         <item quantity="other">Eliminare %d tentativi adesso?</item>
     </plurals>
-    <string name="delete_attempts_text">Hanno più di 24 ore. Per tenerne uno, spostalo prima nei chiusi.</string>
+    <string name="delete_attempts_text">Hanno più di 24 ore. Per tenerne uno, spostalo prima nei bei tentativi.</string>
     <string name="video_quality">Qualità video</string>
     <string name="quality_line">%1$s, circa %2$d MB al minuto</string>
     <string name="no_4k">Il 4K non è disponibile su questo telefono.</string>
@@ -190,4 +189,14 @@
     <string name="follow_climber">L’inquadratura ti segue</string>
     <string name="sounds">Suoni</string>
     <string name="sounds_text">Quando parte la ripresa e quando una salita è salvata</string>
+    <string name="good_try">Bel tentativo</string>
+    <string name="good_tries">Belli</string>
+    <string name="good_try_saved">Bel tentativo salvato</string>
+    <string name="move">Sposta</string>
+    <string name="move_to_good">Sposta nei bei tentativi</string>
+    <string name="save_as_good">Salva come bel tentativo</string>
+    <string name="no_good">Ancora nessun bel tentativo. Sposta qui i tentativi che vuoi tenere.</string>
+    <string name="dim_screen">Oscura lo schermo</string>
+    <string name="dim_screen_text">Risparmia batteria con la fotocamera accesa. Tocca per rivedere l’immagine.</string>
+    <string name="tap_to_see">Tocca per vedere la fotocamera</string>
 </resources>

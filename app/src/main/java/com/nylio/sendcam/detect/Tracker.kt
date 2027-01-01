@@ -1,5 +1,6 @@
 package com.nylio.sendcam.detect
 
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -86,9 +87,13 @@ class Tracker(private val pose: (Picture, Box) -> Body, private val people: (Pic
         return body.takeIf { it.box != null && it.sure > SURE }
     }
 
-    /** Everybody in the picture, the ones followed the longest first. */
-    fun find(picture: Picture): List<Body> {
+    /**
+     * Everybody in the picture, the ones followed the longest first. only: somebody found in the picture before. Nobody
+     * else is looked for as long as this person is seen, as each person costs as much battery as the first.
+     */
+    fun find(picture: Picture, only: Body? = null): List<Body> {
         var now = mutableListOf<Someone>()
+        if (only != null) known = known.filter { it.body === only }
         for (s in known) {
             val dx = s.moveX * SPEED
             val dy = s.moveY * SPEED
@@ -102,7 +107,7 @@ class Tracker(private val pose: (Picture, Box) -> Body, private val people: (Pic
                 now += Someone(s.body, s.box.moved(dx, dy), s.moveX, s.moveY, s.lost + 1)
             }
         }
-        if (count++ % EVERY == 0 || now.all { it.lost > 0 }) for (b in people(picture)) {
+        if ((count++ % EVERY == 0 && only == null) || now.all { it.lost > 0 }) for (b in people(picture)) {
             val there = now.filter { it.lost == 0 }
             if (there.size >= MOST || there.any { b.overlap(it.box) >= 0.3f }) continue
             val seen = look(picture, b) ?: continue
@@ -123,6 +128,57 @@ class Tracker(private val pose: (Picture, Box) -> Body, private val people: (Pic
         const val MOST = 3
         const val PATIENCE = 5 // pictures to go on looking for somebody lost
         const val SPEED = 0.8f // how much of the last movement goes on
+    }
+}
+
+/**
+ * Which pictures the models look at, as they use most of the battery: all of them during a climb, fewer while the
+ * climber waits or nobody is there, and hardly any while nothing moves. Times in seconds.
+ *
+ * Same logic as prototype/sendcam/rtm.py, where prototype/saving.py measures it.
+ */
+class Pace {
+    /** SAME: nothing moved since the last picture that was looked at. */
+    enum class Do { LOOK, SAME, SKIP }
+
+    private var last = Double.NaN
+    private var light = FloatArray(0)
+
+    /** light: how bright each part of the picture is, 0 to 255. */
+    fun next(t: Double, light: FloatArray, climbing: Boolean, anyone: Boolean): Do {
+        val since = t - last + 0.02
+        if (!last.isNaN() && since > 0 && light.size == this.light.size) {
+            if (since < (if (anyone) 1.0 else 3.0) && !moved(light)) return Do.SAME
+            if (since < (if (climbing) 0.0 else if (anyone) 0.2 else 0.5)) return Do.SKIP
+        }
+        last = t
+        this.light = light
+        return Do.LOOK
+    }
+
+    /** The whole picture getting brighter or darker is only the camera. */
+    private fun moved(now: FloatArray): Boolean {
+        val change = FloatArray(now.size) { now[it] - light[it] }
+        val all = change.sorted().let { (it[(it.size - 1) / 2] + it[it.size / 2]) / 2 }
+        return change.any { abs(it - all) >= MOVED }
+    }
+
+    companion object {
+        private const val MOVED = 4f
+        const val PART_SIZE = 18 // pixels
+
+        /** From the brightness of every second pixel. */
+        inline fun light(width: Int, height: Int, at: (x: Int, y: Int) -> Int): FloatArray {
+            val columns = (width + PART_SIZE - 1) / PART_SIZE
+            val sum = FloatArray(columns * ((height + PART_SIZE - 1) / PART_SIZE))
+            val count = IntArray(sum.size)
+            for (y in 0 until height step 2) for (x in 0 until width step 2) {
+                val part = y / PART_SIZE * columns + x / PART_SIZE
+                sum[part] += at(x, y).toFloat()
+                count[part]++
+            }
+            return FloatArray(sum.size) { sum[it] / count[it] }
+        }
     }
 }
 

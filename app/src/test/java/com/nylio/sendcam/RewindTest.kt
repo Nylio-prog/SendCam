@@ -1,5 +1,6 @@
 package com.nylio.sendcam
 
+import com.nylio.sendcam.data.Kind
 import android.app.Application
 import android.media.MediaFormat
 import com.nylio.sendcam.camera.Quality
@@ -153,6 +154,6 @@ class RewindTest {
         Rewind.tidy(app)
         assertNotNull("still in use, so it is not tidied away", Rewind.open(app, 2))
         assertTrue(File(app.cacheDir, "rewind.bin").exists())
-        RecordController(app, 1).run { assertNull("no camera yet", rewindMs()); rescue(true); assertFalse(state.value.rescuing) }
+        RecordController(app, 1).run { assertNull("no camera yet", rewindMs()); rescue(Kind.SEND); assertFalse(state.value.rescuing) }
     }
 }

@@ -26,6 +26,9 @@ import java.time.temporal.ChronoUnit
 import kotlin.math.max
 import kotlin.math.min
 
+/** GOOD: not a send, but worth keeping. It is never deleted by itself. */
+enum class Kind { SEND, GOOD, ATTEMPT }
+
 data class Clip(
     val id: Long,
     val sessionId: Long,
@@ -34,7 +37,7 @@ data class Clip(
     val durationMs: Long,
     val trimStartMs: Long,
     val trimEndMs: Long,
-    val isSend: Boolean,
+    val kind: Kind,
     val unsure: Boolean, // the climber left the picture, so the end is a guess
     val imported: Boolean,
     val cropCenter: Float, // middle of the 4:5 crop, as a fraction of the height
@@ -49,6 +52,7 @@ data class Clip(
 
     /** How the crop moves if it follows the climber. Only for climbs whose movements the app saw. */
     val path get() = File(file.parentFile, file.nameWithoutExtension + ".path")
+    val isSend get() = kind == Kind.SEND
     val lengthMs get() = trimEndMs - trimStartMs
 
     /** Time until this attempt is deleted, if old attempts are. */
@@ -57,12 +61,19 @@ data class Clip(
 
 /** deletedAttempts: how many attempts were deleted for being old. They still count. */
 data class Session(val id: Long, val startedAt: Long, val clips: List<Clip>, val deletedAttempts: Int = 0) {
-    val sends = clips.filter { it.isSend }
-    val attempts = clips.filter { !it.isSend }
+    val sends = of(Kind.SEND)
+    val good = of(Kind.GOOD)
+    val attempts = of(Kind.ATTEMPT)
     val attemptCount get() = attempts.size + deletedAttempts
+
+    /** Everything that was not a send. */
+    val tries get() = good.size + attemptCount
     val isEmpty get() = clips.isEmpty() && deletedAttempts == 0
     val date: LocalDate get() = dateOf(startedAt)
     val lastActivity get() = max(startedAt, clips.maxOfOrNull { it.takenAt } ?: 0L)
+
+    fun of(kind: Kind) = clips.filter { it.kind == kind }
+    fun count(kind: Kind) = if (kind == Kind.ATTEMPT) attemptCount else of(kind).size
 }
 
 const val NO_COPY = 0
@@ -72,8 +83,8 @@ const val REFRESH_COPY = 2 // the cut changed: only if the copy is still in the 
 const val DEFAULT_ALBUM = "Movies/SendCam"
 
 /** Folders in the gallery. Everything is copied by default. Null: clips of this kind are not copied by themselves. */
-data class Albums(val sends: String? = DEFAULT_ALBUM, val attempts: String? = DEFAULT_ALBUM, val instagram: String = DEFAULT_ALBUM) {
-    fun of(isSend: Boolean) = if (isSend) sends else attempts
+data class Albums(val sends: String? = DEFAULT_ALBUM, val attempts: String? = DEFAULT_ALBUM, val instagram: String = DEFAULT_ALBUM, val good: String? = DEFAULT_ALBUM) {
+    fun of(kind: Kind) = when (kind) { Kind.SEND -> sends; Kind.GOOD -> good; Kind.ATTEMPT -> attempts }
 }
 
 const val KEEP_ATTEMPTS_MS = 24 * 3_600_000L
@@ -103,10 +114,10 @@ class Library internal constructor(context: Context) {
     val deletesAttempts: StateFlow<Boolean> = _deletesAttempts
 
     /** Empty when the user chose not to copy, which is not the same as never having chosen. */
-    private fun album(key: String) = settings.getString(key, null) ?: DEFAULT_ALBUM
+    private fun album(key: String, otherwise: String = DEFAULT_ALBUM) = settings.getString(key, null) ?: otherwise
 
     private val _albums = MutableStateFlow(
-        Albums(album(SENDS).ifEmpty { null }, album(ATTEMPTS).ifEmpty { null }, album(INSTAGRAM)),
+        Albums(album(SENDS).ifEmpty { null }, album(ATTEMPTS).ifEmpty { null }, album(INSTAGRAM), album(GOOD, album(SENDS)).ifEmpty { null }),
     )
 
     /** Where clips are copied to in the gallery. */
@@ -139,6 +150,21 @@ class Library internal constructor(context: Context) {
     fun setFollows(on: Boolean) {
         settings.edit().putBoolean(FOLLOW, on).apply()
         _follows.value = on
+    }
+
+    /** The zoom of the camera, as the user left it. */
+    var zoom: Float
+        get() = settings.getFloat(ZOOM, 1f)
+        set(value) = settings.edit().putFloat(ZOOM, value).apply()
+
+    private val _dims = MutableStateFlow(settings.getBoolean(DIMS, true))
+
+    /** The screen goes dark while the camera waits and films, as it uses a lot of the battery. */
+    val dims: StateFlow<Boolean> = _dims
+
+    fun setDims(on: Boolean) {
+        settings.edit().putBoolean(DIMS, on).apply()
+        _dims.value = on
     }
 
     private val _sounds = MutableStateFlow(settings.getBoolean(SOUNDS, true))
@@ -188,7 +214,8 @@ class Library internal constructor(context: Context) {
         fun text(n: String) = c.getString(c.getColumnIndexOrThrow(n))
         return Clip(
             long("id"), long("session_id"), File(folder, text("file")), long("taken_at"), long("duration"),
-            long("trim_start"), long("trim_end"), long("is_send") == 1L, long("unsure") == 1L, long("imported") == 1L,
+            long("trim_start"), long("trim_end"),
+            if (long("is_send") == 1L) Kind.SEND else if (long("good") == 1L) Kind.GOOD else Kind.ATTEMPT, long("unsure") == 1L, long("imported") == 1L,
             c.getFloat(c.getColumnIndexOrThrow("crop_center")), text("saved_uri"),
             long("attempt_since"), long("muted") == 1L, text("copy_uri"), long("copy_pending").toInt(), long("follows") == 1L,
         )
@@ -202,16 +229,16 @@ class Library internal constructor(context: Context) {
 
     fun addClip(
         sessionId: Long, file: File, takenAt: Long, durationMs: Long, trimStartMs: Long, trimEndMs: Long,
-        isSend: Boolean, unsure: Boolean = false, imported: Boolean = false, cropCenter: Float = 0.5f, follows: Boolean = false,
+        kind: Kind, unsure: Boolean = false, imported: Boolean = false, cropCenter: Float = 0.5f, follows: Boolean = false,
     ): Long {
         val id = db.writableDatabase.insert(
             "clip", null,
             ContentValues().apply {
                 put("session_id", sessionId); put("file", file.name); put("taken_at", takenAt)
                 put("duration", durationMs); put("trim_start", trimStartMs); put("trim_end", trimEndMs)
-                put("is_send", isSend); put("unsure", unsure); put("imported", imported); put("crop_center", cropCenter)
+                put("is_send", kind == Kind.SEND); put("good", kind == Kind.GOOD); put("unsure", unsure); put("imported", imported); put("crop_center", cropCenter)
                 put("attempt_since", System.currentTimeMillis()); put("follows", follows)
-                put("copy_pending", if (!imported && _albums.value.of(isSend) != null) COPY else NO_COPY) // imported ones are in the gallery already
+                put("copy_pending", if (!imported && _albums.value.of(kind) != null) COPY else NO_COPY) // imported ones are in the gallery already
             },
         )
         reload()
@@ -268,18 +295,20 @@ class Library internal constructor(context: Context) {
         reload()
     }
 
-    fun setSend(ids: Collection<Long>, isSend: Boolean) = scope.launch {
-        val copy = if (_albums.value.of(isSend) != null) COPY else NO_COPY
+    fun setKind(ids: Collection<Long>, kind: Kind) = scope.launch {
+        val send = if (kind == Kind.SEND) 1 else 0
+        val good = if (kind == Kind.GOOD) 1 else 0
+        val copy = if (_albums.value.of(kind) != null) COPY else NO_COPY
         ids.forEach {
             // The copy follows to the other album, or goes away if that kind is not copied. It is only a copy.
             db.writableDatabase.execSQL(
-                "UPDATE clip SET copy_pending = CASE WHEN is_send=? OR imported=1 THEN copy_pending WHEN copy_uri IS NOT NULL THEN $COPY ELSE $copy END, " +
-                    "is_send=?, unsure=0 WHERE id=?",
-                arrayOf(if (isSend) 1 else 0, if (isSend) 1 else 0, it),
+                "UPDATE clip SET copy_pending = CASE WHEN (is_send=? AND good=?) OR imported=1 THEN copy_pending WHEN copy_uri IS NOT NULL THEN $COPY ELSE $copy END, " +
+                    "is_send=?, good=?, unsure=0 WHERE id=?",
+                arrayOf(send, good, send, good, it),
             )
-            db.writableDatabase.execSQL("UPDATE climb SET is_send=? WHERE clip_id=?", arrayOf(if (isSend) 1 else 0, it))
-            // A send moved by mistake is not deleted at once
-            if (!isSend) db.writableDatabase.execSQL("UPDATE clip SET attempt_since=? WHERE id=?", arrayOf(System.currentTimeMillis(), it))
+            db.writableDatabase.execSQL("UPDATE climb SET is_send=? WHERE clip_id=?", arrayOf(send, it))
+            // A clip moved by mistake is not deleted at once
+            if (kind == Kind.ATTEMPT) db.writableDatabase.execSQL("UPDATE clip SET attempt_since=? WHERE id=?", arrayOf(System.currentTimeMillis(), it))
         }
         reload()
         learn()
@@ -342,7 +371,7 @@ class Library internal constructor(context: Context) {
 
     /** From now on. Clips that exist already stay where they are. */
     fun setAlbums(albums: Albums) {
-        settings.edit().putString(SENDS, albums.sends.orEmpty()).putString(ATTEMPTS, albums.attempts.orEmpty()).putString(INSTAGRAM, albums.instagram).apply()
+        settings.edit().putString(SENDS, albums.sends.orEmpty()).putString(GOOD, albums.good.orEmpty()).putString(ATTEMPTS, albums.attempts.orEmpty()).putString(INSTAGRAM, albums.instagram).apply()
         _albums.value = albums
     }
 
@@ -361,8 +390,8 @@ class Library internal constructor(context: Context) {
     internal suspend fun setCopied(clip: Clip, uri: String?): Boolean = withContext(scope.coroutineContext.minusKey(Job)) {
         val done = db.writableDatabase.update(
             "clip", ContentValues().apply { put("copy_uri", uri); put("copy_pending", NO_COPY) },
-            "id=? AND trim_start=? AND trim_end=? AND is_send=? AND muted=?",
-            arrayOf("${clip.id}", "${clip.trimStartMs}", "${clip.trimEndMs}", if (clip.isSend) "1" else "0", if (clip.muted) "1" else "0"),
+            "id=? AND trim_start=? AND trim_end=? AND is_send=? AND good=? AND muted=?",
+            arrayOf("${clip.id}", "${clip.trimStartMs}", "${clip.trimEndMs}", if (clip.isSend) "1" else "0", if (clip.kind == Kind.GOOD) "1" else "0", if (clip.muted) "1" else "0"),
         ) > 0
         reload()
         done
@@ -405,7 +434,7 @@ class Library internal constructor(context: Context) {
     /** Deletes the videos of attempts older than 24 hours, if the user asked for it. The session keeps their number. */
     fun deleteOldAttempts(now: Long = System.currentTimeMillis()) = scope.launch {
         if (!_deletesAttempts.value || saving) return@launch
-        val old = db.readableDatabase.query("clip", null, "is_send=0", null, null, null, null).use { c ->
+        val old = db.readableDatabase.query("clip", null, "is_send=0 AND good=0", null, null, null, null).use { c ->
             buildList { while (c.moveToNext()) add(clip(c)) }
         }.filter { it.timeLeft(now) <= 0 && (it.copyPending == NO_COPY || _albums.value.attempts == null) } // copied first
         old.forEach {
@@ -435,7 +464,7 @@ class Library internal constructor(context: Context) {
         clip.path.delete()
     }
 
-    private class Db(context: Context) : SQLiteOpenHelper(context, "library.db", null, 5) {
+    private class Db(context: Context) : SQLiteOpenHelper(context, "library.db", null, 6) {
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL("CREATE TABLE session (id INTEGER PRIMARY KEY, started_at INTEGER NOT NULL, deleted_attempts INTEGER NOT NULL DEFAULT 0)")
             db.execSQL(
@@ -444,7 +473,7 @@ class Library internal constructor(context: Context) {
                     "trim_end INTEGER NOT NULL, is_send INTEGER NOT NULL, unsure INTEGER NOT NULL, " +
                     "imported INTEGER NOT NULL, crop_center REAL NOT NULL, saved_uri TEXT, " +
                     "attempt_since INTEGER NOT NULL DEFAULT 0, muted INTEGER NOT NULL DEFAULT 0, copy_uri TEXT, " +
-                    "copy_pending INTEGER NOT NULL DEFAULT 0, follows INTEGER NOT NULL DEFAULT 0)",
+                    "copy_pending INTEGER NOT NULL DEFAULT 0, follows INTEGER NOT NULL DEFAULT 0, good INTEGER NOT NULL DEFAULT 0)",
             )
             createClimbs(db)
         }
@@ -473,6 +502,7 @@ class Library internal constructor(context: Context) {
             }
             if (oldVersion < 4) createClimbs(db)
             if (oldVersion < 5) db.execSQL("ALTER TABLE clip ADD COLUMN follows INTEGER NOT NULL DEFAULT 0")
+            if (oldVersion < 6) db.execSQL("ALTER TABLE clip ADD COLUMN good INTEGER NOT NULL DEFAULT 0") // only if is_send is 0
         }
     }
 
@@ -483,7 +513,10 @@ class Library internal constructor(context: Context) {
         private const val REWIND = "rewind_minutes"
         private const val FOLLOW = "follow"
         private const val SOUNDS = "sounds"
+        private const val ZOOM = "zoom"
+        private const val DIMS = "dim_screen"
         private const val SENDS = "album_sends"
+        private const val GOOD = "album_good"
         private const val ATTEMPTS = "album_attempts"
         private const val INSTAGRAM = "album_instagram"
         private const val REFRESH = "CASE WHEN copy_pending=$COPY THEN $COPY WHEN copy_uri IS NOT NULL THEN $REFRESH_COPY ELSE $NO_COPY END"

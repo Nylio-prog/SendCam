@@ -1,5 +1,6 @@
 package com.nylio.sendcam
 
+import com.nylio.sendcam.data.Kind
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.nylio.sendcam.data.Library
@@ -33,7 +34,7 @@ class SampleData {
                 val file = source.copyTo(File(library.folder, "sample_${session}_$i.mp4"), true)
                 makeThumb(file, cut.second - 3000)
                 val length = android.media.MediaMetadataRetriever().run { setDataSource(file.path); extractMetadata(9)!!.toLong() }
-                library.addClip(session, file, at(date, 12) + i * 240_000, length, cut.first, cut.second.coerceAtMost(length), send, unsure = name == "130310", cropCenter = .45f)
+                library.addClip(session, file, at(date, 12) + i * 240_000, length, cut.first, cut.second.coerceAtMost(length), if (send) Kind.SEND else Kind.ATTEMPT, unsure = name == "130310", cropCenter = .45f)
             }
         }
     }

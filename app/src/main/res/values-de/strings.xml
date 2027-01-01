@@ -6,7 +6,6 @@
     <string name="cancel">Abbrechen</string>
     <string name="delete">Löschen</string>
     <string name="keep">Behalten</string>
-    <string name="save">Speichern</string>
     <string name="choose">Auswählen</string>
     <string name="settings">Einstellungen</string>
     <string name="send">Top</string>
@@ -80,7 +79,7 @@
         <item quantity="one">%d älteres Video gelöscht.</item>
         <item quantity="other">%d ältere Videos gelöscht.</item>
     </plurals>
-    <string name="attempts_note">Versuche werden nach 24 Stunden gelöscht. Halte einen gedrückt, um ihn zu den Tops zu verschieben.</string>
+    <string name="attempts_note">Versuche werden nach 24 Stunden gelöscht. Halte einen gedrückt, um ihn zu den guten Trys zu verschieben.</string>
     <string name="hours_left">Noch %d Std.</string>
     <string name="under_an_hour">Unter 1 Std.</string>
     <string name="select">Auswählen</string>
@@ -156,13 +155,13 @@
     <string name="open_instagram">Instagram öffnen</string>
     <string name="share_other">Teilen</string>
     <string name="delete_after_24">Versuche nach 24 Stunden löschen</string>
-    <string name="only_inside">Tops bleiben erhalten. Gelöschte Versuche sind endgültig weg.</string>
-    <string name="copies_not_deleted">Tops und Kopien in der Galerie bleiben erhalten.</string>
+    <string name="only_inside">Tops und gute Trys bleiben erhalten. Gelöschte Versuche sind endgültig weg.</string>
+    <string name="copies_not_deleted">Tops, gute Trys und Kopien in der Galerie bleiben erhalten.</string>
     <plurals name="delete_attempts_title">
         <item quantity="one">%d Versuch jetzt löschen?</item>
         <item quantity="other">%d Versuche jetzt löschen?</item>
     </plurals>
-    <string name="delete_attempts_text">Sie sind älter als 24 Stunden. Verschiebe Versuche, die du behalten willst, vorher zu den Tops.</string>
+    <string name="delete_attempts_text">Sie sind älter als 24 Stunden. Verschiebe Versuche, die du behalten willst, vorher zu den guten Trys.</string>
     <string name="video_quality">Videoqualität</string>
     <string name="quality_line">%1$s, etwa %2$d MB pro Minute</string>
     <string name="no_4k">4K ist auf diesem Handy nicht verfügbar.</string>
@@ -197,4 +196,14 @@
     <string name="follow_climber">Ausschnitt folgt dir</string>
     <string name="sounds">Töne</string>
     <string name="sounds_text">Wenn die Aufnahme startet und ein Boulder gespeichert ist</string>
+    <string name="good_try">Guter Try</string>
+    <string name="good_tries">Gute Trys</string>
+    <string name="good_try_saved">Guter Try gespeichert</string>
+    <string name="move">Verschieben</string>
+    <string name="move_to_good">Zu den guten Trys</string>
+    <string name="save_as_good">Als guten Try speichern</string>
+    <string name="no_good">Noch keine guten Trys. Verschiebe Versuche hierher, die du behalten willst.</string>
+    <string name="dim_screen">Bildschirm abdunkeln</string>
+    <string name="dim_screen_text">Spart Akku, während die Kamera läuft. Tippe, um das Bild wieder zu sehen.</string>
+    <string name="tap_to_see">Tippe, um das Bild zu sehen</string>
 </resources>

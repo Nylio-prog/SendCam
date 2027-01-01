@@ -6,7 +6,6 @@
     <string name="cancel">Cancel</string>
     <string name="delete">Delete</string>
     <string name="keep">Keep</string>
-    <string name="save">Save</string>
     <string name="choose">Choose</string>
     <string name="settings">Settings</string>
     <string name="send">Send</string>
@@ -32,7 +31,7 @@
     <string name="sessions">Sessions</string>
     <string name="import_videos">Import videos</string>
     <string name="no_sessions">No sessions yet</string>
-    <string name="no_sessions_text">Prop up your phone and climb. SendCam films each try.</string>
+    <string name="no_sessions_text">Place your phone and climb. SendCam films each try.</string>
     <string name="new_session">New session</string>
     <string name="continue_today">Continue</string>
     <string name="open_session">Open session</string>
@@ -80,7 +79,7 @@
         <item quantity="one">%d older video deleted.</item>
         <item quantity="other">%d older videos deleted.</item>
     </plurals>
-    <string name="attempts_note">Attempts are deleted after 24 hours. Touch and hold one to move it to sends.</string>
+    <string name="attempts_note">Attempts are deleted after 24 hours. Touch and hold one to move it to good tries.</string>
     <string name="hours_left">%d h left</string>
     <string name="under_an_hour">Under 1 h left</string>
     <string name="select">Select</string>
@@ -156,13 +155,13 @@
     <string name="open_instagram">Open Instagram</string>
     <string name="share_other">Share</string>
     <string name="delete_after_24">Delete attempts after 24 hours</string>
-    <string name="only_inside">Sends are kept. Deleted attempts can\'t be recovered.</string>
-    <string name="copies_not_deleted">Sends and gallery copies are kept.</string>
+    <string name="only_inside">Sends and good tries are kept. Deleted attempts can\'t be recovered.</string>
+    <string name="copies_not_deleted">Sends, good tries and gallery copies are kept.</string>
     <plurals name="delete_attempts_title">
         <item quantity="one">Delete %d attempt now?</item>
         <item quantity="other">Delete %d attempts now?</item>
     </plurals>
-    <string name="delete_attempts_text">They are older than 24 hours. To keep one, move it to sends first.</string>
+    <string name="delete_attempts_text">They are older than 24 hours. To keep one, move it to good tries first.</string>
     <string name="video_quality">Video quality</string>
     <string name="quality_line">%1$s, about %2$d MB/min</string>
     <string name="no_4k">4K isn\'t available on this phone.</string>
@@ -197,4 +196,14 @@
     <string name="follow_climber">Crop follows you</string>
     <string name="sounds">Sounds</string>
     <string name="sounds_text">When filming starts and when a climb is saved</string>
+    <string name="good_try">Good try</string>
+    <string name="good_tries">Good tries</string>
+    <string name="good_try_saved">Good try saved</string>
+    <string name="move">Move</string>
+    <string name="move_to_good">Move to good tries</string>
+    <string name="save_as_good">Save as good try</string>
+    <string name="no_good">No good tries yet. Move the attempts you want to keep here.</string>
+    <string name="dim_screen">Dim the screen</string>
+    <string name="dim_screen_text">Saves battery while the camera is on. Tap to see the picture again.</string>
+    <string name="tap_to_see">Tap to see the camera</string>
 </resources>

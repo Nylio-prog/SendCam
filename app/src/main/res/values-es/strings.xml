@@ -6,7 +6,6 @@
     <string name="cancel">Cancelar</string>
     <string name="delete">Eliminar</string>
     <string name="keep">Conservar</string>
-    <string name="save">Guardar</string>
     <string name="choose">Elegir</string>
     <string name="settings">Ajustes</string>
     <string name="send">Encadene</string>
@@ -80,7 +79,7 @@
         <item quantity="one">%d vídeo antiguo eliminado.</item>
         <item quantity="other">%d vídeos antiguos eliminados.</item>
     </plurals>
-    <string name="attempts_note">Los intentos se eliminan después de 24 horas. Mantén pulsado uno para moverlo a encadenes.</string>
+    <string name="attempts_note">Los intentos se eliminan después de 24 horas. Mantén pulsado uno para moverlo a buenos intentos.</string>
     <string name="hours_left">Quedan %d h</string>
     <string name="under_an_hour">Menos de 1 h</string>
     <string name="select">Seleccionar</string>
@@ -156,13 +155,13 @@
     <string name="open_instagram">Abrir Instagram</string>
     <string name="share_other">Compartir</string>
     <string name="delete_after_24">Eliminar intentos después de 24 horas</string>
-    <string name="only_inside">Los encadenes se conservan. Los intentos eliminados no se pueden recuperar.</string>
-    <string name="copies_not_deleted">Los encadenes y las copias de la galería se conservan.</string>
+    <string name="only_inside">Los encadenes y los buenos intentos se conservan. Los intentos eliminados no se pueden recuperar.</string>
+    <string name="copies_not_deleted">Los encadenes, los buenos intentos y las copias de la galería se conservan.</string>
     <plurals name="delete_attempts_title">
         <item quantity="one">¿Eliminar %d intento ahora?</item>
         <item quantity="other">¿Eliminar %d intentos ahora?</item>
     </plurals>
-    <string name="delete_attempts_text">Tienen más de 24 horas. Para conservar uno, muévelo antes a encadenes.</string>
+    <string name="delete_attempts_text">Tienen más de 24 horas. Para conservar uno, muévelo antes a buenos intentos.</string>
     <string name="video_quality">Calidad de vídeo</string>
     <string name="quality_line">%1$s, unos %2$d MB por minuto</string>
     <string name="no_4k">4K no está disponible en este móvil.</string>
@@ -197,4 +196,14 @@
     <string name="follow_climber">El encuadre te sigue</string>
     <string name="sounds">Sonidos</string>
     <string name="sounds_text">Al empezar a grabar y al guardar una escalada</string>
+    <string name="good_try">Buen intento</string>
+    <string name="good_tries">Buenos</string>
+    <string name="good_try_saved">Buen intento guardado</string>
+    <string name="move">Mover</string>
+    <string name="move_to_good">Mover a buenos intentos</string>
+    <string name="save_as_good">Guardar como buen intento</string>
+    <string name="no_good">Aún no hay buenos intentos. Mueve aquí los intentos que quieras conservar.</string>
+    <string name="dim_screen">Oscurecer la pantalla</string>
+    <string name="dim_screen_text">Ahorra batería con la cámara encendida. Toca para volver a ver la imagen.</string>
+    <string name="tap_to_see">Toca para ver la cámara</string>
 </resources>

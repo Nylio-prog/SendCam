@@ -1,7 +1,7 @@
 package com.nylio.sendcam
 
+import com.nylio.sendcam.data.Kind
 import android.content.Intent
-import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
 import android.media.MediaMetadataRetriever
 import android.util.Log
@@ -13,6 +13,7 @@ import com.nylio.sendcam.data.Clip
 import com.nylio.sendcam.data.CropPath
 import com.nylio.sendcam.data.Library
 import com.nylio.sendcam.detect.PeopleFinder
+import com.nylio.sendcam.detect.Shot
 import com.nylio.sendcam.detect.Person
 import com.nylio.sendcam.detect.Pt
 import org.junit.Assert.assertEquals
@@ -43,7 +44,7 @@ class AutoFilmTest {
 
     private inner class Actor : PeopleFinder {
         private var first = -1L
-        override fun find(picture: Bitmap): List<Person> {
+        override fun find(shot: Shot, climbing: Boolean, climber: Person?): List<Person> {
             val timeMs = System.nanoTime() / 1_000_000
             if (first < 0) first = timeMs
             var left = (timeMs - first) / 1000.0
@@ -69,11 +70,11 @@ class AutoFilmTest {
             controller.start(Surface(texture), 1f)
             Thread.sleep(22_000)
             assertEquals(1, clips().size)
-            assertTrue(controller.state.value.saved!!.isSend)
-            controller.correct(false)
+            assertTrue(controller.state.value.saved!!.kind == Kind.SEND)
+            controller.correct(Kind.ATTEMPT)
             Thread.sleep(300)
             assertFalse("one tap corrects the guess", clips().single().isSend)
-            controller.correct(true)
+            controller.correct(Kind.SEND)
             Thread.sleep(20_000)
             controller.pause()
             Thread.sleep(1_500)

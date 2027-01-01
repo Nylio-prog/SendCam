@@ -1,5 +1,6 @@
 package com.nylio.sendcam
 
+import com.nylio.sendcam.data.Kind
 import android.app.Application
 import com.nylio.sendcam.data.Choice
 import com.nylio.sendcam.data.Cut
@@ -42,7 +43,7 @@ class HabitsTest {
     private fun film(send: Boolean = false): Long {
         val m = made(send)
         val file = File(library.folder, "${System.nanoTime()}.mp4").apply { writeText("video") }
-        val id = library.addClip(session, file, 1000, 23_000, m.fromMs, m.toMs, send)
+        val id = library.addClip(session, file, 1000, 23_000, m.fromMs, m.toMs, if (send) Kind.SEND else Kind.ATTEMPT)
         done(library.remember(id, m, listOf(Look(0, emptyList()), Look(100, listOf(someone, someone)))))
         return id
     }
@@ -97,7 +98,7 @@ class HabitsTest {
     @Test fun switchingSendAndAttemptIsKept() {
         val id = film()
         assertTrue(list().single().endsWith(",ATTEMPT,6500,21500,6500,21500,0,0"))
-        done(library.setSend(listOf(id), true))
+        done(library.setKind(listOf(id), Kind.SEND))
         assertTrue(list().single().endsWith(",ATTEMPT,6500,21500,6500,21500,1,0"))
         trim(id, 5000, 19_000)
         assertTrue(list().single().endsWith(",ATTEMPT,6500,21500,5000,19000,1,1"))
