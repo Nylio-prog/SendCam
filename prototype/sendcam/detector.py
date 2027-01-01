@@ -25,50 +25,38 @@ class Config:
     straight: float = 1.3  # hips to feet, in torsos: more than this is a straight leg
     steady: float = 0.8  # stood still for this long = the feet show where the ground is
     band: float = 0.018  # feet move less than this when standing still
-    memory: float = 10.0  # the ground is forgotten after this long
     larger: float = 2.0  # somebody this much larger than the one followed, for
     closer: float = 1.5  # this long, is the climber: the others are far behind
     # start
     rise: float = 0.28  # feet this many torsos above the ground are off it
     off: float = 0.4  # off the ground for this long = started
     unseen: float = 1.5  # the climber may be hidden this long while starting
-    back: float = 3.0  # the start is at most this long before the feet were seen off the ground
     before: float = 8.0  # the first step onto the wall is at most this long before that,
     after: float = 8.0  # or this long after it
     wait: float = 2.0  # look for it from this long after the start
     sure: float = 10.0  # until this long after the start
     # not a climb: walking to the wall also raises the feet in the picture, but hardly the hips
     settle: float = 1.0
-    together: float = 0.3  # hips rise less than this share of the feet,
-    lift: float = 0.2  # and less than this many torsos,
-    never: float = 0.4  # nobody walks who gets more than this many torsos,
-    shrink: float = 0.64  # and this much more for a torso that gets smaller,
-    bent: float = 0.25  # and the legs are not this many torsos shorter = walked
+    together: float = 0.3  # hips rise less than this share of the feet = walked
     tuck: float = 1.0  # legs shorter than this, in torsos, or
     up: float = 0.5  # hips this many torsos higher: really climbing
     tucked: int = 3  # after this many such pictures
     reached: int = 5  # both hands were up at the shoulders in fewer pictures: walked around
-    short: float = 1.0  # shorter than this, or
-    raised: float = 0.5  # feet never this many torsos above the ground: only tried a hold
+    short: float = 1.0  # shorter than this: only tried a hold
     # end
     land: float = 0.2  # feet less than this many torsos above the ground are back on it
     on: float = 0.5  # for this long
     fallen: float = 0.5  # out of sight for this long: look for the climber on the ground
-    lost: float = 4.0  # give up only after this long without seeing the climber,
-    hidden: float = 8.0  # or this long when somebody else is there, who may stand in front,
-    left: float = 2.0  # or this long when nobody is there and the climber was last seen
-    side: float = 0.1  # this close to the side of the picture
+    lost: float = 4.0  # give up only after this long without seeing the climber
     sunk: float = 0.3  # hips this many torsos lower than when standing: sits or lies on the mat
     # send: both hands stay at the highest point
     hold: float = 0.7  # for this long,
     tall: float = 5.0  # this many torsos above the hips of the climber standing on the ground,
     top: float = 0.22  # or near the top of the picture, because the whole route is framed
-    beyond: float = 0.5  # and no hand went this many torsos higher: there was a hold above
     leave: float = 0.35  # the higher hand is this many torsos below where it was at the top: let go
     # tracking
     gap: float = 0.35  # a contradiction shorter than this does not reset a timer
     other: float = 0.5  # people this much smaller than the climber are somebody else, far behind
-    beside: float = 0.06  # unless they are this close to where the climber was
     slow: float = 4.0  # seconds for somebody to get that much smaller
     jump: float = 0.25  # the climber cannot move further than this between two sightings
     away: float = 1.0  # out of sight this long while waiting: could be anyone, start over
@@ -126,50 +114,31 @@ def _middle(values):
     return sorted(values)[len(values) // 2]
 
 
-# How much each sign says that the climber steps from the ground onto the wall (see _signs). Learned from labelled climbs.
-STEP = (1.14, 1.00, 8.88, 3.90, -0.81, -4.82, -3.27, -1.80, -2.89, -2.94, -2.44, 0.01, -8.88, 0.50, -4.14)
-
-
-_PARTS = (lambda b: b.foot, lambda b: b.torso, lambda b: b.hip[1], lambda b: b.hand - b.shoulder)
+# What the moment before the first step onto the wall looks like, and how much each sign counts. Learned by learn_start.py.
+# Few and plain on purpose: with more of them, it was wrong more often for climbers and days it had not learned from.
+SIGNS = ("length of the legs", "how much they are bent", "movement of the feet", "height of the hands", "height of the hips")
+STEP = (3.0, -8.3, -4.6, 3.8, -3.9)
 
 
 def _signs(past, i, end):
-    """What is seen when the lower foot goes up after moment i, in torsos. None when it does not go up."""
-    t, now = past[i]
-    first = i
-    while first > 0 and t - past[first - 1][0] <= 0.7:
-        first -= 1
-    walk = [b for _, b in past[first:i + 1]]
-    before = [b for u, b in past[first:i + 1] if t - u <= 0.5]
-    later = [(u - t, b) for u, b in past[i + 1:] if u - t > 0.15 and u < end]
-    after = [b for d, b in later if d <= 0.7]
+    """The signs at moment i, in torsos. None when the lower foot does not go up then."""
+    t, _ = past[i]
+    before = [b for u, b in past[:i + 1] if t - u <= 0.5]
+    after = [b for u, b in past[i + 1:] if 0.15 < u - t <= 0.7 and u < end]
     if len(before) < 2 or len(after) < 2:
         return None
-    foot, torso, hip, hand = (_middle([f(b) for b in before]) for f in _PARTS)
-    foot2, torso2, hip2, hand2 = (_middle([f(b) for b in after]) for f in _PARTS)
-    if foot - foot2 < 0.25 * torso or past[i + 1][1].foot > foot - 0.1 * torso:
+    foot, torso, hip = (_middle([f(b) for b in before]) for f in (lambda b: b.foot, lambda b: b.torso, lambda b: b.hip[1]))
+    if foot - _middle([b.foot for b in after]) < 0.4 * torso or past[i + 1][1].foot > foot - 0.1 * torso:
         return None
-    soon = [b for d, b in later if d < 3]
-    down = [b.foot > foot - 0.2 * torso for d, b in later if d + t < end - 0.1]
-    down3 = [b.foot > foot - 0.2 * torso for d, b in later if d + t < end - 0.1 and d < 3]
-    same = [b for _, b in past[:i + 1] if 0.8 * torso < b.torso < 1.25 * torso] or [now]
+    feet = [b.foot for u, b in past[:i + 1] if t - u <= 0.7]
+    hips = sorted(b.hip[1] for u, b in past[:i + 1] if 0.8 * torso < b.torso < 1.25 * torso or u == t)
     leg = (foot - hip) / torso
     return (
-        min((foot - foot2) / torso, 1.2),
-        min(max((hip - hip2) / torso, -0.5), 1),
-        1 - torso2 / torso,
         leg,
-        (foot2 - hip2) / torso2,
-        min(torso / _middle([b.torso for b in soon]), 2.5),
-        min((max(b.foot for b in walk) - min(b.foot for b in walk)) / torso, 1),
-        min((max(b.x for b in walk) - min(b.x for b in walk)) / torso, 1.5),
-        sum(down3) / max(len(down3), 1),
-        sum(down) / max(len(down), 1),
-        min(max(hand / torso, -1.5), 1.5),
-        min(max(hand2 / torso, -1.5), 1.5),
         max(0.0, 1.3 - leg),
-        min((max(b.foot for b in same) - foot) / torso, 1.5),
-        min((sorted(b.hip[1] for b in same)[len(same) * 9 // 10] - hip) / torso, 1.5),
+        min((max(feet) - min(feet)) / torso, 1.0),
+        min(max((_middle([b.shoulder - b.hand for b in before])) / torso, -1.5), 1.5),
+        min((hips[len(hips) * 9 // 10] - hip) / torso, 1.5),
     )
 
 
@@ -251,13 +220,11 @@ class Detector:
             return None
         self._follow(t, b)
         self.past = [p for p in self.past if t - p[0] <= c.before] + [(t, b)]
-        if self.ground and t - self.ground[3] > c.memory:
-            self.ground = None
         if self.ground:
             foot, torso = self.ground[:2]
             lifted = b.foot < foot - c.rise * torso
             if self.off.update(t, lifted) >= c.off - 1e-6:
-                start = self.off.since if self.low is None else max(self.low, self.off.since - c.back)
+                start = self.off.since if self.low is None else self.low
                 self.climb = Climb(start, ground_y=foot)
                 self.look = t + c.wait
                 self.since, self.came = start, self.ground  # as it was known then
@@ -274,8 +241,7 @@ class Detector:
     def _walked(self, s):
         """Does the climber who stands still do so on the ground, and not on holds? Further away the feet are higher in the picture too."""
         c, (foot, torso, hip) = self.cfg, self.ground[:3]
-        rise = hip - s[2]
-        return rise < c.together * max(foot - s[0], 0.0) and rise / torso < c.lift + c.shrink * (1 - s[1] / torso) and (s[0] - s[2]) / s[1] > (foot - hip) / torso - c.bent
+        return hip - s[2] < c.together * max(foot - s[0], 0.0)
 
     def _grounded(self, b):
         c, (foot, torso) = self.cfg, self.ground[:2]
@@ -284,17 +250,16 @@ class Detector:
     def _climbing(self, t, bodies):
         c = self.cfg
         foot, torso, hip = self.ground[:3]
-        bodies = [b for b in bodies if b.size > c.other * self.size or self._far(b) < c.beside]
+        bodies = [b for b in bodies if b.size > c.other * self.size]
         b = self._nearest(bodies)
         if b is None and t - self.seen > c.fallen:
             # a fast fall can hide the climber: whoever of that size stands on the ground now is the climber
             b = max((b for b in bodies if self._grounded(b) and b.size < c.larger * self.size), key=lambda b: b.torso, default=None)
         if b is None:
-            away = c.hidden if bodies else c.lost if c.side < self.hip[0] < 1 - c.side else c.left
-            return self._end(self.seen, "lost") if t - self.seen > away else None
+            return self._end(self.seen, "lost") if t - self.seen > c.lost else None
         self._follow(t, b)
         self.past.append((t, b))
-        if b.leg < c.tuck or (hip - b.hip[1]) / torso > c.up + c.shrink * max(1 - b.torso / torso, 0):
+        if b.leg < c.tuck or b.hip[1] < hip - c.up * torso:
             self.climbed += 1
         if b.hand < b.shoulder + 0.5 * b.torso:
             self.reached += 1
@@ -335,8 +300,7 @@ class Detector:
         step = self._first_step(k.end)
         if step is not None:
             k.start = step
-        highest = min((b.foot for u, b in self.past if k.start <= u <= k.end), default=1.0)
-        return k.end - k.start >= c.short and self.ground[0] - highest >= c.raised * self.ground[1]
+        return k.end - k.start >= c.short
 
     def _landed(self, end):
         """The first moment on the mat, looking back from the end: a climber who rolls over has the feet in the air again."""
@@ -361,22 +325,19 @@ class Detector:
 
     def _first_step(self, end):
         """Looks back for the first step onto the wall. None if there is no moment like that."""
-        c, start, (_, torso, hip, _) = self.cfg, self.since, self.came
+        c, start = self.cfg, self.since
         best = at = None
         for i, (t, _) in enumerate(self.past[:-1]):
             if start - c.before <= t <= min(start + c.after, end - 0.3):
                 signs = _signs(self.past, i, end)
                 score = signs and sum(w * v for w, v in zip(STEP, signs))
                 if signs and (at is None or score > best):
-                    foot2, torso2, hip2 = self._stood(t)
-                    back = _Timer(c.gap)  # came down again: that was another try
-                    if hip - hip2 < torso * (c.never + c.shrink * (1 - torso2 / torso)) and not any(
-                            back.update(u, b.foot > foot2 - c.land * torso2) >= c.on for u, b in self.past[i + 1:] if t + 0.15 < u < end - 0.1):
+                    if self.came[2] - self._stood(t)[2] < c.up * self.came[1]:  # higher than that, it stands on holds
                         best, at = score, t
         return at
 
     def _topped(self):
-        """Did both hands stay at the top of the route? It is high up, and nothing was reached for above it."""
+        """Did both hands stay at the top of the route? It is high up."""
         c, k = self.cfg, self.climb
         on = [(t, b) for t, b in self.past if k.start <= t <= k.end]
         best = None
@@ -388,8 +349,7 @@ class Detector:
         if best is None:
             return False
         torso = _middle([b.torso for _, b in on])
-        high = sorted(b.high for _, b in on)[len(on) // 50]
-        return (best < c.top or self.ground[2] - best > c.tall * torso) and best - high < c.beyond * torso
+        return best < c.top or self.ground[2] - best > c.tall * torso
 
     def _let_go(self, landed):
         """The last moment with a hand still at the top, or None if the climber was not seen leaving it."""

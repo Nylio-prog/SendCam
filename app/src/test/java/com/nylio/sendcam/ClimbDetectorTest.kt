@@ -77,7 +77,7 @@ class ClimbDetectorTest {
     @Test fun hiddenClimberKeepsFilming() {
         val rest = arrayOf(1.0 to middle, 2.0 to top, 2.0 to fallen)
         assertEquals(Result.SEND, play(*up, 3.0 to null, *rest).single().result)
-        assertEquals(Result.SEND, play(*up, 6.0 to person(.9f, .8f, .9f, .7f, .3f), *rest).single().result) // somebody stands in front
+        assertEquals(Result.SEND, play(*up, 3.0 to person(.9f, .8f, .9f, .7f, .3f), *rest).single().result) // somebody stands in front
     }
 
     /** Somebody far behind, where the climber was last seen, is not the climber. */

@@ -29,45 +29,33 @@ data class DetectorConfig(
     val straight: Double = 1.3,
     val steady: Double = 0.8,
     val band: Double = 0.018,
-    val memory: Double = 10.0,
     val larger: Double = 2.0,
     val closer: Double = 1.5,
     val rise: Double = 0.28,
     val off: Double = 0.4,
     val unseen: Double = 1.5,
-    val back: Double = 3.0,
     val before: Double = 8.0,
     val after: Double = 8.0,
     val wait: Double = 2.0,
     val sure: Double = 10.0,
     val settle: Double = 1.0,
     val together: Double = 0.3,
-    val lift: Double = 0.2,
-    val never: Double = 0.4,
-    val shrink: Double = 0.64,
-    val bent: Double = 0.25,
     val tuck: Double = 1.0,
     val up: Double = 0.5,
     val tucked: Int = 3,
     val reached: Int = 5,
     val short: Double = 1.0,
-    val raised: Double = 0.5,
     val land: Double = 0.2,
     val on: Double = 0.5,
     val fallen: Double = 0.5,
     val lost: Double = 4.0,
-    val hidden: Double = 8.0,
-    val left: Double = 2.0,
-    val side: Double = 0.1,
     val sunk: Double = 0.3,
     val hold: Double = 0.7,
     val tall: Double = 5.0,
     val top: Double = 0.22,
-    val beyond: Double = 0.5,
     val leave: Double = 0.35,
     val gap: Double = 0.35,
     val other: Double = 0.5,
-    val beside: Double = 0.06,
     val slow: Double = 4.0,
     val jump: Double = 0.25,
     val away: Double = 1.0,
@@ -218,11 +206,10 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
         follow(t, b)
         past.removeAll { t - it.first > cfg.before }
         past += t to b
-        if (ground != null && t - ground!!.t > cfg.memory) ground = null
         ground?.let { g ->
             val lifted = b.foot < g.foot - cfg.rise * g.torso
             if (off.update(t, lifted) >= cfg.off - 1e-6) {
-                since = if (low.isNaN()) off.since else maxOf(low, off.since - cfg.back)
+                since = if (low.isNaN()) off.since else low
                 came = g
                 look = t + cfg.wait
                 climb = Climb(since, g.foot)
@@ -241,29 +228,21 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
     }
 
     /** Does the climber who stands still do so on the ground, and not on holds? Further away the feet are higher in the picture too. */
-    private fun walked(s: Ground): Boolean {
-        val g = ground!!
-        val rise = g.hip - s.hip
-        return rise < cfg.together * maxOf(g.foot - s.foot, 0.0) && rise / g.torso < cfg.lift + cfg.shrink * (1 - s.torso / g.torso) &&
-            (s.foot - s.hip) / s.torso > (g.foot - g.hip) / g.torso - cfg.bent
-    }
+    private fun walked(s: Ground) = ground!!.let { it.hip - s.hip < cfg.together * maxOf(it.foot - s.foot, 0.0) }
 
     private fun grounded(b: Body) = ground!!.let { b.foot > it.foot - cfg.land * it.torso }
 
     private fun climbing(t: Double, all: List<Body>): Event? {
         val g = ground!!
         val c = climb!!
-        val bodies = all.filter { it.size > cfg.other * size || far(it) < cfg.beside } // the others are far behind
+        val bodies = all.filter { it.size > cfg.other * size } // the others are far behind
         val b = nearest(bodies)
             // a fast fall can hide the climber: whoever of that size stands on the ground now is the climber
             ?: bodies.filter { t - seen > cfg.fallen && grounded(it) && it.size < cfg.larger * size }.maxByOrNull { it.torso }
-        if (b == null) {
-            val away = if (bodies.isNotEmpty()) cfg.hidden else if (x > cfg.side && x < 1 - cfg.side) cfg.lost else cfg.left
-            return if (t - seen > away) finish(seen, Result.LOST) else null
-        }
+            ?: return if (t - seen > cfg.lost) finish(seen, Result.LOST) else null
         follow(t, b)
         past += t to b
-        if (b.leg < cfg.tuck || (g.hip - b.hip) / g.torso > cfg.up + cfg.shrink * maxOf(1 - b.torso / g.torso, 0.0)) climbed++
+        if (b.leg < cfg.tuck || b.hip < g.hip - cfg.up * g.torso) climbed++
         if (b.hand < b.shoulder + 0.5 * b.torso) reached++
         val s = standing(t, b, cfg.settle)?.first
         if (s != null && walked(s)) {
@@ -306,8 +285,7 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
         c.end = landed(t)
         c.result = result
         firstStep(c.end)?.let { c.start = it }
-        val highest = past.filter { it.first >= c.start && it.first <= c.end }.minOfOrNull { it.second.foot } ?: 1.0
-        return c.end - c.start >= cfg.short && ground!!.foot - highest >= cfg.raised * ground!!.torso
+        return c.end - c.start >= cfg.short
     }
 
     /** The first moment on the mat, looking back from the end: a climber who rolls over has the feet in the air again. */
@@ -341,11 +319,7 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
             val signs = signs(i, end) ?: continue
             val score = signs.indices.sumOf { STEP[it] * signs[it] }
             if (score <= best) continue
-            val s = stood(t)
-            val back = Timer() // came down again: that was another try
-            if (g.hip - s.hip < g.torso * (cfg.never + cfg.shrink * (1 - s.torso / g.torso)) && past.subList(i + 1, past.size).none { (u, b) ->
-                    u > t + 0.15 && u < end - 0.1 && back.update(u, b.foot > s.foot - cfg.land * s.torso) >= cfg.on
-                }) {
+            if (g.hip - stood(t).hip < cfg.up * g.torso) { // higher than that, it stands on holds
                 best = score
                 at = t
             }
@@ -353,53 +327,30 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
         return at
     }
 
-    /** What is seen when the lower foot goes up after moment i, in torsos. Null when it does not go up. */
+    /** The signs of a first step onto the wall at moment i, in torsos. Null when the lower foot does not go up then. */
     private fun signs(i: Int, end: Double): DoubleArray? {
         val t = past[i].first
-        var first = i
-        while (first > 0 && t - past[first - 1].first <= 0.7) first--
-        val walk = past.subList(first, i + 1)
-        val before = walk.filter { t - it.first <= 0.5 }.map { it.second }
-        val after = ArrayList<Body>()
-        for (k in i + 1 until past.size) {
-            val (u, b) = past[k]
-            if (u - t > 0.7) break
-            if (u - t > 0.15 && u < end) after += b
-        }
+        fun last(seconds: Double) = past.subList(0, i + 1).filter { t - it.first <= seconds }.map { it.second }
+        val before = last(0.5)
+        val after = past.subList(i + 1, past.size).asSequence().takeWhile { it.first - t <= 0.7 }.filter { it.first - t > 0.15 && it.first < end }.map { it.second }.toList()
         if (before.size < 2 || after.size < 2) return null
         val foot = middle(before) { it.foot }
         val torso = middle(before) { it.torso }
-        if (foot - middle(after) { it.foot } < 0.25 * torso || past[i + 1].second.foot > foot - 0.1 * torso) return null
         val hip = middle(before) { it.hip }
-        val hip2 = middle(after) { it.hip }
-        val torso2 = middle(after) { it.torso }
-        val later = past.subList(i + 1, past.size).filter { it.first - t > 0.15 && it.first < end }
-        val soon = later.filter { it.first - t < 3 }
-        /** How often the feet are down again. */
-        fun down(of: List<Pair<Double, Body>>) = of.filter { it.first < end - 0.1 }.let { l -> l.count { it.second.foot > foot - 0.2 * torso } / maxOf(l.size, 1).toDouble() }
-        fun range(of: (Body) -> Double) = (walk.maxOf { of(it.second) } - walk.minOf { of(it.second) }) / torso
-        val same = past.subList(0, i + 1).map { it.second }.filter { it.torso > 0.8 * torso && it.torso < 1.25 * torso }.ifEmpty { listOf(past[i].second) }
+        if (foot - middle(after) { it.foot } < 0.4 * torso || past[i + 1].second.foot > foot - 0.1 * torso) return null
+        val feet = last(0.7).map { it.foot }
+        val hips = past.subList(0, i + 1).filter { (u, b) -> (b.torso > 0.8 * torso && b.torso < 1.25 * torso) || u == t }.map { it.second.hip }.sorted()
         val leg = (foot - hip) / torso
         return doubleArrayOf(
-            minOf((foot - middle(after) { it.foot }) / torso, 1.2),
-            ((hip - hip2) / torso).coerceIn(-0.5, 1.0),
-            1 - torso2 / torso,
             leg,
-            (middle(after) { it.foot } - hip2) / torso2,
-            minOf(torso / middle(soon.map { it.second }) { it.torso }, 2.5),
-            minOf(range { it.foot }, 1.0),
-            minOf(range { it.x * cfg.aspect }, 1.5),
-            down(soon),
-            down(later),
-            (middle(before) { it.hand - it.shoulder } / torso).coerceIn(-1.5, 1.5),
-            (middle(after) { it.hand - it.shoulder } / torso).coerceIn(-1.5, 1.5),
-            maxOf(0.0, 1.3 - leg),
-            minOf((same.maxOf { it.foot } - foot) / torso, 1.5),
-            minOf((same.map { it.hip }.sorted()[same.size * 9 / 10] - hip) / torso, 1.5),
+            maxOf(0.0, 1.3 - leg), // bent legs
+            minOf((feet.max() - feet.min()) / torso, 1.0), // moving feet
+            (middle(before) { it.shoulder - it.hand } / torso).coerceIn(-1.5, 1.5), // hands on the holds
+            minOf((hips[hips.size * 9 / 10] - hip) / torso, 1.5), // already higher than before
         )
     }
 
-    /** Did both hands stay at the top of the route? It is high up, and nothing was reached for above it. */
+    /** Did both hands stay at the top of the route? It is high up. */
     private fun topped(): Boolean {
         val c = climb!!
         val on = past.filter { it.first >= c.start && it.first <= c.end }
@@ -414,8 +365,7 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
         }
         if (best.isNaN()) return false
         val torso = middle(on.map { it.second }) { it.torso }
-        val high = on.map { it.second.high }.sorted()[on.size / 50]
-        return (best < cfg.top || ground!!.hip - best > cfg.tall * torso) && best - high < cfg.beyond * torso
+        return best < cfg.top || ground!!.hip - best > cfg.tall * torso
     }
 
     private fun middle(of: List<Body>, what: (Body) -> Double) = of.map(what).sorted()[of.size / 2]
@@ -445,6 +395,6 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
 
     private companion object {
         /** How much each sign says that the climber steps from the ground onto the wall. Learned in the prototype. */
-        val STEP = doubleArrayOf(1.14, 1.00, 8.88, 3.90, -0.81, -4.82, -3.27, -1.80, -2.89, -2.94, -2.44, 0.01, -8.88, 0.50, -4.14)
+        val STEP = doubleArrayOf(3.0, -8.3, -4.6, 3.8, -3.9)
     }
 }

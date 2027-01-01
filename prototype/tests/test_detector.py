@@ -75,7 +75,7 @@ def test_hidden_climber_keeps_filming():
     rest = (1, MIDDLE), (2, TOP), (2, FALLEN)
     assert [c.result for c in play(*UP, (3, None), *rest)] == ["send"]
     in_front = person(0.8, 0.3, 0.7, x=0.9, size=3)
-    assert [c.result for c in play(*UP, (6, in_front), *rest)] == ["send"]
+    assert [c.result for c in play(*UP, (3, in_front), *rest)] == ["send"]
 
 
 def test_nobody_there_is_not_filmed():
@@ -97,12 +97,6 @@ def test_send_of_a_small_climber_far_from_the_phone():
     assert c.result == "send" and abs(c.start - 3) < 0.15
     (c,) = play((3, at(0.67, 0.16, 0.64)), (3, at(0.58, 0.1, 0.52)), (2, at(0.52, 0.12, 0.45)), (2, at(0.68, 0.16, 0.7)))
     assert c.result == "attempt"
-
-
-def test_reaching_for_a_higher_hold_is_no_send():
-    def reach(p, y):
-        p = list(p); p[15] = (p[15][0], y, 1.0); return p
-    assert play(*UP, (2, TOP), (0.5, reach(TOP, 0.11)), (2, FALLEN))[0].result == "attempt"
 
 
 def test_someone_else_on_the_wall_does_not_start():
