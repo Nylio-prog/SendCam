@@ -62,6 +62,22 @@ def test_touching_the_top_is_no_send():
     assert play(*UP, (0.3, TOP), (2, FALLEN))[0].result == "attempt"
 
 
+def test_falling_while_reaching_for_the_last_hold_is_no_send():
+    """Stable high up, but one hand was on the way to something higher."""
+    reaching = person(0.3, 0.12, 0.18)
+    for i in (15, 17, 19): reaching[i] = (0.4, 0.1, 1.0)
+    assert play(*UP, (2, TOP), (0.3, reaching), (2, FALLEN))[0].result == "attempt"
+    assert play(*UP, (1, TOP), (0.3, reaching), (2, TOP), (2, FALLEN))[0].result == "send"  # waved, or the top was one move further
+
+
+def test_finish_hanging_from_the_feet():
+    """Head and hands down, both feet on the last hold."""
+    bat = person(0.3, -0.12, 0.5)
+    for i in (11, 12): bat[i] = (0.4, 0.4, 1.0)
+    (c,) = play(*UP, (2, bat), (2, FALLEN))
+    assert c.result == "send" and abs(c.top_at - 8) < 0.01 and abs(c.let_go - 9.9) < 0.01
+
+
 def test_standing_does_not_start():
     assert play((20, STANDING)) == []
 

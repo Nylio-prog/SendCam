@@ -67,6 +67,19 @@ class ClimbDetectorTest {
 
     @Test fun touchingTheTopIsNoSend() = assertEquals(Result.ATTEMPT, play(*up, 0.3 to top, 2.0 to fallen).single().result)
 
+    @Test fun fallingWhileReachingForTheLastHoldIsNoSend() {
+        val reaching = Person(List(33) { if (it == 15 || it == 17 || it == 19) Pt(.5f, .08f) else top.points[it] })
+        assertEquals(Result.ATTEMPT, play(*up, 2.0 to top, 0.3 to reaching, 2.0 to fallen).single().result)
+        assertEquals(Result.SEND, play(*up, 1.0 to top, 0.3 to reaching, 2.0 to top, 2.0 to fallen).single().result)
+    }
+
+    @Test fun finishHangingFromTheFeet() {
+        val bat = Person(List(33) { Pt(.5f, when (it) { 11, 12 -> .4f; in 15..20 -> .5f; in 25..32 -> .18f; else -> .3f }) })
+        val c = play(*up, 2.0 to bat, 2.0 to fallen).single()
+        assertEquals(Result.SEND, c.result)
+        assertEquals(9.9, c.letGo, .01)
+    }
+
     @Test fun standingAndWalkingDoNotStart() {
         assertTrue(play(20.0 to standing).isEmpty())
         // walks from the phone to the wall: gets smaller, the feet rise in the picture but the hips hardly do

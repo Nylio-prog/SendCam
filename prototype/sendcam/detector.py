@@ -4,7 +4,8 @@ The ground is learned from the climber: before each climb they stand still on st
 front of the wall. The climb starts when the feet leave that level and ends when they are back.
 Somebody who walks to the wall can look the same at first, so the start is looked for again once
 more is known: it is the moment that looks most like a first step onto the wall (STEP).
-Both hands at the highest point, high above the ground for the size of the climber, are a send.
+A send is what a judge looks for: a stable position at the top. Two hands or feet stay at the highest
+place, where boulders end, and the climber does not leave it while reaching for something higher.
 
 Pure logic with no video or model dependency. ClimbDetector.kt is the same code in Kotlin.
 Coordinates are fractions of the frame (x right, y down). Distances are in frame heights,
@@ -49,11 +50,12 @@ class Config:
     fallen: float = 0.5  # out of sight for this long: look for the climber on the ground
     lost: float = 4.0  # give up only after this long without seeing the climber
     sunk: float = 0.3  # hips this many torsos lower than when standing: sits or lies on the mat
-    # send: both hands stay at the highest point
+    # send: two hands or feet (somebody can also finish hanging from the feet) stay at the highest place
     hold: float = 0.7  # for this long,
     tall: float = 5.0  # this many torsos above the hips of the climber standing on the ground,
-    top: float = 0.22  # or near the top of the picture, because the whole route is framed
-    leave: float = 0.35  # the higher hand is this many torsos below where it was at the top: let go
+    top: float = 0.22  # or near the top of the picture, for low walls,
+    reach: float = 0.5  # and none goes this many torsos higher in the last second there: that is a fall on the way up
+    leave: float = 0.35  # all are this many torsos below the top: let go
     # tracking
     gap: float = 0.35  # a contradiction shorter than this does not reset a timer
     other: float = 0.5  # people this much smaller than the climber are somebody else, far behind
@@ -69,7 +71,7 @@ class Climb:
     start: float
     end: float = None
     result: str = None  # "send", "attempt" or "lost"
-    top_at: float = None  # when both hands reached their highest point
+    top_at: float = None  # when two hands or feet reached their highest point
     top_y: float = 1.0  # that point
     ground_y: float = 1.0
     let_go: float = None  # when the climber left the top of a send, None if that was not seen
@@ -100,7 +102,8 @@ class _Body:
     torso: float
     foot: float  # the lower one
     hand: float  # the lower one
-    high: float  # the higher hand
+    high: float  # the highest hand or foot
+    held: float  # the second highest: two are at least this high
     shoulder: float
     x: float  # the hips, in the same unit as the heights
     size: float  # torso and the longer leg
@@ -166,7 +169,8 @@ class Detector:
         hip = (mid(HIPS, 0), mid(HIPS, 1))
         torso = hypot((hip[0] - mid(SHOULDERS, 0)) * self.cfg.aspect, hip[1] - mid(SHOULDERS, 1))
         size = torso + max(hypot((p[i][0] - hip[0]) * self.cfg.aspect, p[i][1] - hip[1]) for i in FEET)
-        return _Body(hip, torso, max(p[i][1] for i in FEET), max(p[i][1] for i in WRISTS), min(p[i][1] for i in WRISTS), mid(SHOULDERS, 1), hip[0] * self.cfg.aspect, size)
+        limbs = sorted([p[i][1] for i in WRISTS] + [min(p[i][1] for i in FEET[side::2]) for side in (0, 1)])
+        return _Body(hip, torso, max(p[i][1] for i in FEET), max(p[i][1] for i in WRISTS), *limbs[:2], mid(SHOULDERS, 1), hip[0] * self.cfg.aspect, size)
 
     def _far(self, b):
         return hypot((b.hip[0] - self.hip[0]) * self.cfg.aspect, b.hip[1] - self.hip[1])
@@ -274,9 +278,9 @@ class Detector:
             at = self._first_step(t)
             if at is not None:  # the ground at the wall, which is higher in the picture than where the climber came from
                 self.ground = (*self._stood(at), t)
-        # both hands clearly higher than before, for a moment
-        if self.best.update(t, b.hand < self.climb.top_y - 0.03) >= 0.3 - 1e-6:
-            self.climb.top_at, self.climb.top_y = self.best.since, b.hand
+        # two hands or feet clearly higher than before, for a moment
+        if self.best.update(t, b.held < self.climb.top_y - 0.03) >= 0.3 - 1e-6:
+            self.climb.top_at, self.climb.top_y = self.best.since, b.held
             self.best = _Timer(c.gap)
         if self.on.update(t, self._grounded(b)) >= c.on - 1e-6:
             return self._end(self.on.since, "attempt")
@@ -337,22 +341,23 @@ class Detector:
         return at
 
     def _topped(self):
-        """Did both hands stay at the top of the route? It is high up."""
+        """Was the climber stable at the top of the route?"""
         c, k = self.cfg, self.climb
         on = [(t, b) for t, b in self.past if k.start <= t <= k.end]
-        best = None
+        best = None  # the highest place where two hands or feet stayed
         for i, (t, _) in enumerate(on):
-            held = [(u, b.hand) for u, b in on[i:i + 60] if u <= t + c.hold + 1e-6]
+            held = [(u, b.held) for u, b in on[i:i + 60] if u <= t + c.hold + 1e-6]
             if len(held) < 3 or held[-1][0] - t < c.hold - 0.2 or k.end - t < c.hold:
                 continue
             best = min(best or 1.0, max(y for _, y in held))
-        if best is None:
-            return False
         torso = _middle([b.torso for _, b in on])
-        return best < c.top or self.ground[2] - best > c.tall * torso
+        if best is None or (best >= c.top and self.ground[2] - best <= c.tall * torso):
+            return False
+        last = max(t for t, b in on if b.held <= best + c.leave * torso)
+        return best - min(b.high for t, b in on if last - c.settle <= t <= last) < c.reach * torso
 
     def _let_go(self, landed):
-        """The last moment with a hand still at the top, or None if the climber was not seen leaving it."""
+        """The last moment with a hand or foot still at the top, or None if the climber was not seen leaving it."""
         k, last = self.climb, None
         if k.top_at is None:
             return None

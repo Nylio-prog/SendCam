@@ -15,7 +15,7 @@ class Climb(start: Double, val groundY: Double) {
         internal set
     var end = Double.NaN
     var result: Result? = null
-    var topAt = Double.NaN // when both hands reached their highest point
+    var topAt = Double.NaN // when two hands or feet reached their highest point
     var topY = 1.0 // that point
     var letGo = Double.NaN // when the climber left the top of a send, NaN if that was not seen
 }
@@ -53,6 +53,7 @@ data class DetectorConfig(
     val hold: Double = 0.7,
     val tall: Double = 5.0,
     val top: Double = 0.22,
+    val reach: Double = 0.5,
     val leave: Double = 0.35,
     val gap: Double = 0.35,
     val other: Double = 0.5,
@@ -69,8 +70,9 @@ data class DetectorConfig(
  * The ground is learned from the climber: before each climb they stand still on straight legs in front of
  * the wall. The climb starts when the feet leave that level and ends when they are back. Somebody who walks
  * to the wall can look the same at first, so the start is looked for again once more is known: it is the
- * moment that looks most like a first step onto the wall. Both hands at the highest point, high above the
- * ground for the size of the climber, are a send.
+ * moment that looks most like a first step onto the wall. A send is what a judge looks for: a stable position
+ * at the top. Two hands or feet stay at the highest place, where boulders end, and the climber does not leave
+ * it while reaching for something higher.
  *
  * Same logic as prototype/sendcam/detector.py, where it is measured on real videos. Keep both in step.
  */
@@ -92,9 +94,9 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
         }
     }
 
-    /** foot and hand are the lower ones of the two, high is the higher hand. */
+    /** foot and hand are the lower ones of the two. high is the highest hand or foot, held the second highest: two are at least that high. */
     private class Body(
-        val person: Person, val x: Double, val hip: Double, val torso: Double, val foot: Double, val hand: Double, val high: Double, val shoulder: Double,
+        val person: Person, val x: Double, val hip: Double, val torso: Double, val foot: Double, val hand: Double, val high: Double, val held: Double, val shoulder: Double,
         val size: Double, // torso and the longer leg
     ) {
         val leg get() = (foot - hip) / maxOf(torso, 1e-3)
@@ -146,10 +148,11 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
         fun x(a: Int, b: Int) = (p.points[a].x.toDouble() + p.points[b].x) / 2
         fun y(a: Int, b: Int) = (p.points[a].y.toDouble() + p.points[b].y) / 2
         val torso = hypot((x(23, 24) - x(11, 12)) * cfg.aspect, y(23, 24) - y(11, 12))
+        val limbs = LIMBS.map { limb -> limb.minOf { p.points[it].y.toDouble() } }.sorted()
         return Body(
             p, x(23, 24), y(23, 24), torso,
             (27..32).maxOf { p.points[it].y.toDouble() }, maxOf(p.points[15].y, p.points[16].y).toDouble(),
-            minOf(p.points[15].y, p.points[16].y).toDouble(), y(11, 12),
+            limbs[0], limbs[1], y(11, 12),
             torso + (27..32).maxOf { hypot((p.points[it].x - x(23, 24)) * cfg.aspect, p.points[it].y - y(23, 24)) },
         )
     }
@@ -257,9 +260,9 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
             // the ground at the wall, which is higher in the picture than where the climber came from
             firstStep(t)?.let { ground = stood(it).at(t) }
         }
-        if (best.update(t, b.hand < c.topY - 0.03) >= 0.3 - 1e-6) { // both hands clearly higher than before
+        if (best.update(t, b.held < c.topY - 0.03) >= 0.3 - 1e-6) { // two hands or feet clearly higher than before
             c.topAt = best.since
-            c.topY = b.hand
+            c.topY = b.held
             best = Timer()
         }
         if (on.update(t, grounded(b)) >= cfg.on - 1e-6) return finish(on.since, Result.ATTEMPT)
@@ -350,27 +353,30 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
         )
     }
 
-    /** Did both hands stay at the top of the route? It is high up. */
+    /** Was the climber stable at the top of the route? */
     private fun topped(): Boolean {
         val c = climb!!
         val on = past.filter { it.first >= c.start && it.first <= c.end }
-        var best = Double.NaN
+        var best = Double.NaN // the highest place where two hands or feet stayed
         for (i in on.indices) {
             val t = on[i].first
             if (c.end - t < cfg.hold) break
             val held = on.subList(i, minOf(i + 60, on.size)).filter { it.first <= t + cfg.hold + 1e-6 }
             if (held.size < 3 || held.last().first - t < cfg.hold - 0.2) continue
-            val y = held.maxOf { it.second.hand }
+            val y = held.maxOf { it.second.held }
             if (best.isNaN() || y < best) best = y
         }
         if (best.isNaN()) return false
         val torso = middle(on.map { it.second }) { it.torso }
-        return best < cfg.top || ground!!.hip - best > cfg.tall * torso
+        if (best >= cfg.top && ground!!.hip - best <= cfg.tall * torso) return false
+        // one that goes higher at the end was on the way to the next hold
+        val last = on.last { it.second.held <= best + cfg.leave * torso }.first
+        return best - on.filter { it.first >= last - cfg.settle && it.first <= last }.minOf { it.second.high } < cfg.reach * torso
     }
 
     private fun middle(of: List<Body>, what: (Body) -> Double) = of.map(what).sorted()[of.size / 2]
 
-    /** The last moment with a hand still at the top, or NaN if the climber was not seen leaving it. */
+    /** The last moment with a hand or foot still at the top, or NaN if the climber was not seen leaving it. */
     private fun letGo(landed: Boolean): Double {
         val c = climb!!
         var last = Double.NaN
@@ -394,6 +400,8 @@ class ClimbDetector(private val cfg: DetectorConfig = DetectorConfig()) {
     }
 
     private companion object {
+        val LIMBS = listOf(listOf(15), listOf(16), listOf(27, 29, 31), listOf(28, 30, 32)) // hands and feet
+
         /** How much each sign says that the climber steps from the ground onto the wall. Learned in the prototype. */
         val STEP = doubleArrayOf(3.0, -8.3, -4.6, 3.8, -3.9)
     }
