@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.children
 import com.nylio.sendcam.camera.Quality
 import com.nylio.sendcam.data.CropPath
+import com.nylio.sendcam.data.Cut
 import com.nylio.sendcam.data.Library
 import com.nylio.sendcam.detect.Pt
 import com.nylio.sendcam.ui.ClipScreen
@@ -237,15 +238,90 @@ class PlayerScreensTest {
         wait { rule.onAllNodesWithContentDescription("Crop follows you").fetchSemanticsNodes().isNotEmpty() }
         switch.assertIsOff().performClick()
         wait { clip().follows }
-        assertEquals("has to be saved for Instagram again", null, clip().savedUri)
+        assertEquals("still saved, but not with this crop", "content://x" to true, clip().savedUri to clip().savedOld)
         rule.mainClock.advanceTimeBy(200)
         switch.assertIsOn()
         picture("player_follows")
         rule.onNodeWithContentDescription("Video. Drag up or down to move the 4:5 crop.").performTouchInput { swipe(center, center + Offset(0f, 60f), 200) }
         wait { !clip().follows }
         wait { clip().cropCenter > .55f } // from where it was at 5 s, .575, a little down
+        assertEquals("content://x", clip().savedUri)
         rule.mainClock.advanceTimeBy(200)
         switch.assertIsOff()
+    }
+
+    /** The mark of saved clips goes away with another trim only. Any other change asks for a new copy the next time. */
+    @Test fun savedClipsStaySaved() = runBlocking {
+        val library = restarted()
+        val file = File(library.folder, "s.mp4").apply { writeText("video") }
+        val id = library.addClip(library.newSession(), file, System.currentTimeMillis(), 24_000, 5000, 17_000, Kind.SEND)
+        fun saved() = library.sessions.value!!.single().clips.single().let { it.savedUri to it.savedOld }
+        suspend fun save() { library.setSaved(id, "content://x").join(); assertEquals("content://x" to false, saved()) }
+        library.setFollows(id, true).join()
+        assertEquals("never saved", null, saved().first)
+        save()
+        library.setCut(id, 5000, 17_000, .5f).join()
+        assertEquals("nothing changed", "content://x" to false, saved())
+        library.setCut(id, 5000, 17_000, .4f).join()
+        assertEquals("content://x" to true, saved())
+        library.setCut(id, 5000, 17_000, .4f).join()
+        assertEquals("the copy still has the old crop", "content://x" to true, saved())
+        save()
+        library.setMuted(id, true).join()
+        assertEquals("content://x" to true, saved())
+        save()
+        library.setFollows(id, false).join()
+        assertEquals("content://x" to true, saved())
+        save()
+        library.setKind(listOf(id), Kind.GOOD).join()
+        assertEquals("content://x" to false, saved())
+        library.setCut(id, 5000, 16_000, .4f).join()
+        assertEquals(null, saved().first)
+    }
+
+    @Test fun swipingShowsTheOtherClips() {
+        val library = restarted()
+        val session = library.newSession()
+        fun add(n: Int, kind: Kind) = library.addClip(session, File(library.folder, "p$n.mp4").apply { writeText("video") }, 1_700_000_000_000 + n * 60_000, 30_000, 5000, 5000L + n * 1000, kind)
+        add(7, Kind.ATTEMPT)
+        val sends = listOf(10, 11, 12).map { add(it, Kind.SEND) }
+        fun clip(id: Long) = library.sessions.value!!.single().clips.single { it.id == id }
+        rule.mainClock.autoAdvance = false
+        show { library.sessions.collectAsState().value!!.let { all -> ClipScreen(all.single().clips.single { it.id == sends[1] }, all, library) { } } }
+        fun rest() = repeat(20) { Thread.sleep(5); rule.mainClock.advanceTimeBy(100) }
+        fun swipe(by: Float) {
+            rule.onNodeWithContentDescription("Video. Drag up or down to move the 4:5 crop.").performTouchInput { swipe(center, center + Offset(by * width, 0f), 150) }
+            rest()
+        }
+        fun shows(seconds: Int) = rule.onNodeWithText("Clip 0:$seconds.0").assertExists()
+        rest()
+        shows(11)
+        swipe(-.45f); shows(12)
+        swipe(-.45f); shows(12) // the last one
+        swipe(.45f); shows(11)
+        swipe(.45f); shows(10)
+        swipe(.45f); shows(10) // the first one, and not an attempt
+        // A clip that is given another kind keeps its place, and changes reach the clip that is shown
+        rule.onNodeWithText("Attempt").performClick()
+        rest()
+        assertEquals(Kind.ATTEMPT, clip(sends[0]).kind)
+        shows(10)
+        swipe(-.45f); shows(11)
+        rule.onNodeWithContentDescription("Video. Drag up or down to move the 4:5 crop.").performTouchInput { swipe(center, center + Offset(0f, 200f), 200) }
+        rest()
+        assertTrue(clip(sends[1]).cropCenter > .51f)
+        assertEquals(.5f, clip(sends[0]).cropCenter)
+        picture("player_swiped")
+        // The timeline is not part of the swipe
+        rule.onNodeWithContentDescription("Timeline").performTouchInput { swipe(center, center - Offset(.4f * width, 0f), 150) }
+        rest()
+        shows(11)
+        // After the rest was deleted, the crop must not bring the old trim back
+        runBlocking { assertTrue(library.cut(clip(sends[1])) { _, to, _, _ -> to.writeText("video"); Cut(200, 11_400) }) }
+        rest()
+        rule.onNodeWithContentDescription("Video. Drag up or down to move the 4:5 crop.").performTouchInput { swipe(center, center + Offset(0f, 200f), 200) }
+        rest()
+        assertEquals(200L to 11_200L, clip(sends[1]).let { it.trimStartMs to it.trimEndMs })
     }
 
     @Test fun soundsCanBeTurnedOff() {

@@ -41,12 +41,13 @@ data class Clip(
     val unsure: Boolean, // the climber left the picture, so the end is a guess
     val imported: Boolean,
     val cropCenter: Float, // middle of the 4:5 crop, as a fraction of the height
-    val savedUri: String?, // the copy in the gallery, when there is one for this trim
+    val savedUri: String?, // the copy for Instagram in the gallery, when there is one for this trim
     val attemptSince: Long, // when it was added or moved to the attempts, whatever day it was filmed
     val muted: Boolean, // plays and is saved without sound
     val copyUri: String?, // the full copy in the gallery, made by itself
     val copyPending: Int, // NO_COPY, COPY or REFRESH_COPY
     val follows: Boolean, // the 4:5 crop moves with the climber, along the path
+    val savedOld: Boolean = false, // the crop or the sound changed since it was saved: still saved, but the next time a new copy is made
 ) {
     val thumb get() = File(file.parentFile, file.nameWithoutExtension + ".jpg")
 
@@ -250,7 +251,7 @@ class Library internal constructor(context: Context) {
             long("trim_start"), long("trim_end"),
             if (long("is_send") == 1L) Kind.SEND else if (long("good") == 1L) Kind.GOOD else Kind.ATTEMPT, long("unsure") == 1L, long("imported") == 1L,
             c.getFloat(c.getColumnIndexOrThrow("crop_center")), text("saved_uri"),
-            long("attempt_since"), long("muted") == 1L, text("copy_uri"), long("copy_pending").toInt(), long("follows") == 1L,
+            long("attempt_since"), long("muted") == 1L, text("copy_uri"), long("copy_pending").toInt(), long("follows") == 1L, long("saved_old") == 1L,
         )
     }
 
@@ -350,7 +351,7 @@ class Library internal constructor(context: Context) {
 
     fun move(ids: Collection<Long>, sessionId: Long) = edit(ids) { put("session_id", sessionId) }
     fun setSaved(id: Long, uri: String) = scope.launch {
-        edit(listOf(id)) { put("saved_uri", uri) }.join()
+        edit(listOf(id)) { put("saved_uri", uri); put("saved_old", false) }.join()
         chosen(id) // good enough to post
     }
 
@@ -358,8 +359,9 @@ class Library internal constructor(context: Context) {
         val moved = db.readableDatabase.rawQuery("SELECT 1 FROM clip WHERE id=? AND (trim_start<>? OR trim_end<>?)", arrayOf("$id", "$startMs", "$endMs")).use { it.moveToFirst() }
         db.writableDatabase.execSQL(
             "UPDATE clip SET copy_pending = CASE WHEN trim_start=? AND trim_end=? THEN copy_pending ELSE $REFRESH END, " +
-                "trim_start=?, trim_end=?, crop_center=?, unsure=0, saved_uri=NULL WHERE id=?",
-            arrayOf(startMs, endMs, startMs, endMs, cropCenter, id),
+                "saved_uri = CASE WHEN trim_start=? AND trim_end=? THEN saved_uri END, saved_old = CASE WHEN crop_center=? THEN saved_old ELSE 1 END, " +
+                "trim_start=?, trim_end=?, crop_center=?, unsure=0 WHERE id=?",
+            arrayOf(startMs, endMs, startMs, endMs, cropCenter, startMs, endMs, cropCenter, id),
         )
         if (moved) chosen(id, ", from_ms=?-shift, to_ms=?-shift", startMs, endMs)
         reload()
@@ -394,13 +396,13 @@ class Library internal constructor(context: Context) {
     }.await()
 
     fun setMuted(id: Long, muted: Boolean) = scope.launch {
-        db.writableDatabase.execSQL("UPDATE clip SET copy_pending = $REFRESH, muted=?, saved_uri=NULL WHERE id=?", arrayOf(if (muted) 1 else 0, id))
+        db.writableDatabase.execSQL("UPDATE clip SET copy_pending = $REFRESH, muted=?, saved_old=1 WHERE id=?", arrayOf(if (muted) 1 else 0, id))
         reload()
         copyLater()
     }
 
     /** The crop follows the climber, or stays where the user put it. Only for Instagram: the copy in the gallery shows the whole picture. */
-    fun setFollows(id: Long, on: Boolean) = edit(listOf(id)) { put("follows", on); putNull("saved_uri") }
+    fun setFollows(id: Long, on: Boolean) = edit(listOf(id)) { put("follows", on); put("saved_old", true) }
 
     /** From now on. Clips that exist already stay where they are. */
     fun setAlbums(albums: Albums) {
@@ -497,7 +499,7 @@ class Library internal constructor(context: Context) {
         clip.path.delete()
     }
 
-    private class Db(context: Context) : SQLiteOpenHelper(context, "library.db", null, 6) {
+    private class Db(context: Context) : SQLiteOpenHelper(context, "library.db", null, 7) {
         override fun onCreate(db: SQLiteDatabase) {
             db.execSQL("CREATE TABLE session (id INTEGER PRIMARY KEY, started_at INTEGER NOT NULL, deleted_attempts INTEGER NOT NULL DEFAULT 0)")
             db.execSQL(
@@ -506,7 +508,8 @@ class Library internal constructor(context: Context) {
                     "trim_end INTEGER NOT NULL, is_send INTEGER NOT NULL, unsure INTEGER NOT NULL, " +
                     "imported INTEGER NOT NULL, crop_center REAL NOT NULL, saved_uri TEXT, " +
                     "attempt_since INTEGER NOT NULL DEFAULT 0, muted INTEGER NOT NULL DEFAULT 0, copy_uri TEXT, " +
-                    "copy_pending INTEGER NOT NULL DEFAULT 0, follows INTEGER NOT NULL DEFAULT 0, good INTEGER NOT NULL DEFAULT 0)",
+                    "copy_pending INTEGER NOT NULL DEFAULT 0, follows INTEGER NOT NULL DEFAULT 0, good INTEGER NOT NULL DEFAULT 0, " +
+                    "saved_old INTEGER NOT NULL DEFAULT 0)",
             )
             createClimbs(db)
         }
@@ -536,6 +539,7 @@ class Library internal constructor(context: Context) {
             if (oldVersion < 4) createClimbs(db)
             if (oldVersion < 5) db.execSQL("ALTER TABLE clip ADD COLUMN follows INTEGER NOT NULL DEFAULT 0")
             if (oldVersion < 6) db.execSQL("ALTER TABLE clip ADD COLUMN good INTEGER NOT NULL DEFAULT 0") // only if is_send is 0
+            if (oldVersion < 7) db.execSQL("ALTER TABLE clip ADD COLUMN saved_old INTEGER NOT NULL DEFAULT 0")
         }
     }
 

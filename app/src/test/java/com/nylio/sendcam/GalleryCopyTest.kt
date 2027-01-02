@@ -407,4 +407,39 @@ class UpgradeTest {
         runBlocking { library.setKind(listOf(2), Kind.GOOD).join() }
         assertEquals(listOf(2L), library.sessions.value!!.single().good.map { it.id })
     }
+
+    /** The last version that forgot a copy for Instagram when the crop changed. */
+    @Test fun libraryOfVersion20IsKept() {
+        val app = RuntimeEnvironment.getApplication()
+        SQLiteDatabase.openOrCreateDatabase(app.getDatabasePath("library.db").apply { parentFile!!.mkdirs() }, null).use {
+            it.execSQL("CREATE TABLE session (id INTEGER PRIMARY KEY, started_at INTEGER NOT NULL, deleted_attempts INTEGER NOT NULL DEFAULT 0)")
+            it.execSQL(
+                "CREATE TABLE clip (id INTEGER PRIMARY KEY, session_id INTEGER NOT NULL, file TEXT NOT NULL, " +
+                    "taken_at INTEGER NOT NULL, duration INTEGER NOT NULL, trim_start INTEGER NOT NULL, " +
+                    "trim_end INTEGER NOT NULL, is_send INTEGER NOT NULL, unsure INTEGER NOT NULL, " +
+                    "imported INTEGER NOT NULL, crop_center REAL NOT NULL, saved_uri TEXT, attempt_since INTEGER NOT NULL DEFAULT 0, " +
+                    "muted INTEGER NOT NULL DEFAULT 0, copy_uri TEXT, copy_pending INTEGER NOT NULL DEFAULT 0, follows INTEGER NOT NULL DEFAULT 0, good INTEGER NOT NULL DEFAULT 0)",
+            )
+            it.execSQL(
+                "CREATE TABLE climb (id INTEGER PRIMARY KEY AUTOINCREMENT, clip_id INTEGER, start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL, " +
+                    "let_go_ms INTEGER, top_ms INTEGER, result TEXT NOT NULL, auto_from INTEGER NOT NULL, auto_to INTEGER NOT NULL, " +
+                    "from_ms INTEGER NOT NULL, to_ms INTEGER NOT NULL, is_send INTEGER NOT NULL, " +
+                    "shift INTEGER NOT NULL DEFAULT 0, chosen INTEGER NOT NULL DEFAULT 0)",
+            )
+            it.execSQL("INSERT INTO session VALUES (7, 1000, 4)")
+            it.execSQL("INSERT INTO clip VALUES (1, 7, 'a.mp4', 1000, 9000, 100, 8000, 1, 0, 0, 0.4, 'content://x', 55, 1, 'content://y', 0, 1, 0)")
+            it.execSQL("INSERT INTO clip VALUES (2, 7, 'b.mp4', 1000, 9000, 0, 9000, 0, 0, 0, 0.4, NULL, 55, 0, NULL, 0, 0, 1)")
+            it.version = 6
+        }
+        val library = Library(app)
+        while (library.sessions.value == null) Thread.sleep(5)
+        val session = library.sessions.value!!.single()
+        session.sends.single().let {
+            assertEquals(100L to 8000L, it.trimStartMs to it.trimEndMs)
+            assertTrue(it.muted && it.follows)
+            assertEquals("content://x" to "content://y", it.savedUri to it.copyUri)
+            assertFalse(it.savedOld)
+        }
+        assertEquals(listOf(2L), session.good.map { it.id })
+    }
 }

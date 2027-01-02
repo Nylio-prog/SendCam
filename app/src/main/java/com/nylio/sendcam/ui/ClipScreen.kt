@@ -5,6 +5,7 @@ import android.net.Uri
 import android.view.LayoutInflater
 import androidx.annotation.OptIn
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -21,6 +22,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -46,13 +49,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -75,25 +82,33 @@ import com.nylio.sendcam.data.CropPath
 import com.nylio.sendcam.data.Library
 import com.nylio.sendcam.data.Session
 import com.nylio.sendcam.data.frames
+import com.nylio.sendcam.data.loadThumb
 import com.nylio.sendcam.detect.Pt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-
-
+/** Plays a clip. Swiping the video goes on to the others of its kind, in the order of the session. */
 @OptIn(UnstableApi::class)
 @Composable
-fun ClipScreen(clip: Clip, sessions: List<Session>, library: Library, onBack: () -> Unit) {
+fun ClipScreen(opened: Clip, sessions: List<Session>, library: Library, onBack: () -> Unit) {
     val context = LocalContext.current
+    // Chosen once: a clip that is given another kind here keeps its place
+    val ids = rememberSaveable(opened.id) { sessions.find { it.id == opened.sessionId }?.of(opened.kind).orEmpty().map { it.id }.toLongArray() }
+    val clips = remember(sessions, opened) {
+        val all = sessions.flatMap { it.clips }.associateBy { it.id }
+        ids.toList().mapNotNull(all::get).ifEmpty { listOf(opened) }
+    }
+    val pager = rememberPagerState(clips.indexOfFirst { it.id == opened.id }.coerceAtLeast(0)) { clips.size }
+    val clip = clips[pager.settledPage.coerceAtMost(clips.lastIndex)]
     var from by remember(clip.file) { mutableFloatStateOf(clip.trimStartMs.toFloat()) }
     var to by remember(clip.file) { mutableFloatStateOf(clip.trimEndMs.toFloat()) }
     var center by remember(clip.file) { mutableFloatStateOf(clip.cropCenter) }
     val path by produceState<CropPath?>(null, clip.file) { value = withContext(Dispatchers.IO) { CropPath.read(clip.path) } }
     var follows by remember(clip.file) { mutableStateOf(clip.follows) }
-    var playing by remember { mutableStateOf(true) }
-    var aspect by remember { mutableFloatStateOf(9f / 16f) }
+    var playing by remember(clip.file) { mutableStateOf(true) }
+    var aspect by remember(clip.id) { mutableFloatStateOf(0f) } // 0: not known yet
     var position by remember(clip.file) { mutableFloatStateOf(clip.trimStartMs.toFloat()) }
     var target by remember(clip.file) { mutableStateOf<Float?>(null) } // where the finger wants to be
     var resume by remember(clip.file) { mutableStateOf(false) } // it was playing before the finger came down
@@ -105,7 +120,7 @@ fun ClipScreen(clip: Clip, sessions: List<Session>, library: Library, onBack: ()
     var saving by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
     var cutting by remember { mutableStateOf(false) }
-    var cutFailed by remember { mutableStateOf(false) }
+    var cutFailed by remember(clip.id) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     val player = remember(clip.file) {
@@ -167,51 +182,53 @@ fun ClipScreen(clip: Clip, sessions: List<Session>, library: Library, onBack: ()
                 }
             }
         }
-        Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp), Alignment.Center) {
-            Box(Modifier.aspectRatio(aspect)) {
-                AndroidView(
-                    { (LayoutInflater.from(it).inflate(R.layout.player, null) as PlayerView).apply { this.player = player } },
-                    Modifier.fillMaxSize(), update = { it.player = player },
-                )
-                val hint = stringResource(R.string.video_hint)
-                val cropped = aspect < 4f / 5f
-                val part = if (cropped) aspect / (4f / 5f) else 1f
-                Canvas(
-                    Modifier.fillMaxSize()
-                        .clickable(onClickLabel = if (playing) stringResource(R.string.pause) else stringResource(R.string.play)) { if (playing) player.pause() else player.play() }
-                        .pointerInput(clip.id, cropped) {
-                            if (cropped) detectVerticalDragGestures(
-                                onDragStart = {
-                                    // Moved by hand: from now on it stays where it is put
-                                    path?.takeIf { follows }?.let { follows = false; center = it.at(position.toLong()).y; library.setFollows(clip.id, false) }
-                                },
-                                onDragEnd = ::keep,
-                            ) { _, dy ->
-                                center = (center + dy / size.height).coerceIn(part / 2, 1 - part / 2)
+        HorizontalPager(
+            pager, Modifier.weight(1f).fillMaxWidth(), beyondViewportPageCount = 1, // the next picture is there before the swipe
+            userScrollEnabled = !cutting, key = { clips.getOrNull(it)?.id ?: it },
+        ) { page ->
+            val shown = clips.getOrNull(page) ?: return@HorizontalPager
+            val here = shown.id == clip.id // only this one has a player
+            val still by produceState<Bitmap?>(null, shown.id) { value = loadThumb(shown) }
+            val ratio = aspect.takeIf { here && it > 0 } ?: still?.let { it.width.toFloat() / it.height } ?: (9f / 16f)
+            val cropped = ratio < 4f / 5f
+            val part = if (cropped) ratio / (4f / 5f) else 1f
+            Box(Modifier.fillMaxSize().padding(horizontal = 16.dp), Alignment.Center) {
+                Box(Modifier.aspectRatio(ratio)) {
+                    still?.let { Image(it.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+                    if (!here) Canvas(Modifier.fillMaxSize()) { if (cropped) darken(Pt(.5f, shown.cropCenter), .5f, part / 2) }
+                    else {
+                        AndroidView(
+                            { (LayoutInflater.from(it).inflate(R.layout.player, null) as PlayerView).apply { this.player = player } },
+                            Modifier.fillMaxSize(), update = { it.player = player },
+                        )
+                        val hint = stringResource(R.string.video_hint)
+                        Canvas(
+                            Modifier.fillMaxSize()
+                                .clickable(onClickLabel = if (playing) stringResource(R.string.pause) else stringResource(R.string.play)) { if (playing) player.pause() else player.play() }
+                                .pointerInput(clip.file, part) { // the file: its trim is another one after the rest was deleted
+                                    if (cropped) detectVerticalDragGestures(
+                                        onDragStart = {
+                                            // Moved by hand: from now on it stays where it is put
+                                            path?.takeIf { follows }?.let { follows = false; center = it.at(position.toLong()).y; library.setFollows(clip.id, false) }
+                                        },
+                                        onDragEnd = ::keep,
+                                    ) { _, dy ->
+                                        center = (center + dy / size.height).coerceIn(part / 2, 1 - part / 2)
+                                    }
+                                }
+                                .semantics { contentDescription = hint },
+                        ) {
+                            if (cropped) {
+                                val moving = path?.takeIf { follows }
+                                darken(moving?.at(position.toLong()) ?: Pt(.5f, center), (moving?.width ?: 1f) / 2, (moving?.height ?: part) / 2)
                             }
                         }
-                        .semantics { contentDescription = hint },
-                ) {
-                    if (cropped) {
-                        val moving = path?.takeIf { follows }
-                        val middle = moving?.at(position.toLong()) ?: Pt(.5f, center)
-                        val halfWidth = (moving?.width ?: 1f) / 2
-                        val halfHeight = (moving?.height ?: part) / 2
-                        val top = (middle.y - halfHeight) * size.height
-                        val bottom = (middle.y + halfHeight) * size.height
-                        val left = (middle.x - halfWidth) * size.width
-                        val right = (middle.x + halfWidth) * size.width
-                        val dark = Wall.copy(.72f)
-                        drawRect(dark, size = Size(size.width, top))
-                        drawRect(dark, Offset(0f, bottom), Size(size.width, size.height - bottom))
-                        drawRect(dark, Offset(0f, top), Size(left, bottom - top))
-                        drawRect(dark, Offset(right, top), Size(size.width - right, bottom - top))
+                        if (!playing) Icon(
+                            Icons.Filled.PlayArrow, null,
+                            Modifier.align(Alignment.Center).background(Color.Black.copy(.5f), MaterialTheme.shapes.extraLarge).padding(14.dp),
+                        )
                     }
                 }
-                if (!playing) Icon(
-                    Icons.Filled.PlayArrow, null,
-                    Modifier.align(Alignment.Center).background(Color.Black.copy(.5f), MaterialTheme.shapes.extraLarge).padding(14.dp),
-                )
             }
         }
         Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
@@ -265,4 +282,17 @@ fun ClipScreen(clip: Clip, sessions: List<Session>, library: Library, onBack: ()
         dismissButton = { TextButton({ deleting = false }) { Text(stringResource(R.string.keep), color = Chalk) } },
     )
     if (moving) SessionPicker(sessions.filter { it.id != clip.sessionId }, { moving = false }) { library.move(listOf(clip.id), it); moving = false; onBack() }
+}
+
+/** Darkens what the crop leaves out. All are fractions of the picture. */
+private fun DrawScope.darken(middle: Pt, halfWidth: Float, halfHeight: Float) {
+    val top = (middle.y - halfHeight) * size.height
+    val bottom = (middle.y + halfHeight) * size.height
+    val left = (middle.x - halfWidth) * size.width
+    val right = (middle.x + halfWidth) * size.width
+    val dark = Wall.copy(.72f)
+    drawRect(dark, size = Size(size.width, top))
+    drawRect(dark, Offset(0f, bottom), Size(size.width, size.height - bottom))
+    drawRect(dark, Offset(0f, top), Size(left, bottom - top))
+    drawRect(dark, Offset(right, top), Size(size.width - right, bottom - top))
 }

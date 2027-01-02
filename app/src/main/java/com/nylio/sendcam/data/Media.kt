@@ -133,7 +133,7 @@ suspend fun importVideo(context: Context, video: VideoInfo, sessionId: Long, kin
 /** Trims the clip, crops it to 4:5 and saves it in the gallery. Returns its address. onProgress: from 0 to 1, on the main thread. */
 @OptIn(UnstableApi::class)
 suspend fun saveForInstagram(context: Context, clip: Clip, onProgress: (Float) -> Unit = {}): Uri {
-    clip.savedUri?.let { saved ->
+    clip.savedUri?.takeIf { !clip.savedOld }?.let { saved ->
         val uri = Uri.parse(saved)
         val exists = withContext(Dispatchers.IO) {
             runCatching { context.contentResolver.openFileDescriptor(uri, "r")!!.close() }.isSuccess
