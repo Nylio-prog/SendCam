@@ -145,12 +145,11 @@
     <string name="preparing_n">準備中 %1$d/%2$d</string>
     <string name="preparing_text">アプリを開いたままにしてください。</string>
     <string name="delete_after_24">24時間後にトライを削除</string>
-    <string name="only_inside">完登と好トライは残ります。削除したトライは元に戻せません。</string>
-    <string name="copies_not_deleted">完登、好トライ、ギャラリーのコピーは残ります。</string>
+    <string name="copies_deleted_too">ギャラリーのコピーも削除されます。完登と好トライは残ります。</string>
     <plurals name="delete_attempts_title">
         <item quantity="other">トライ%d本を今すぐ削除しますか？</item>
     </plurals>
-    <string name="delete_attempts_text">24時間を過ぎています。残したいものは、先に好トライへ移動してください。</string>
+    <string name="delete_attempts_text">ギャラリーのコピーも削除されます。残したいものは、先に好トライへ移動してください。</string>
     <string name="video_quality">動画の画質</string>
     <string name="quality_line">%1$s、1分あたり約%2$d MB</string>
     <string name="no_4k">このスマホでは4Kを使えません。</string>

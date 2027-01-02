@@ -157,13 +157,12 @@
     <string name="preparing_n">Préparation %1$d sur %2$d</string>
     <string name="preparing_text">Gardez l’appli ouverte.</string>
     <string name="delete_after_24">Supprimer les essais après 24 heures</string>
-    <string name="only_inside">Les réussis et les bons essais sont conservés. Les essais supprimés sont irrécupérables.</string>
-    <string name="copies_not_deleted">Les réussis, les bons essais et les copies de la galerie sont conservés.</string>
+    <string name="copies_deleted_too">Leurs copies dans la galerie aussi. Les réussis et les bons essais sont conservés.</string>
     <plurals name="delete_attempts_title">
         <item quantity="one">Supprimer %d essai maintenant ?</item>
         <item quantity="other">Supprimer %d essais maintenant ?</item>
     </plurals>
-    <string name="delete_attempts_text">Ils ont plus de 24 heures. Pour en garder un, mettez-le d’abord dans les bons essais.</string>
+    <string name="delete_attempts_text">Leurs copies dans la galerie sont aussi supprimées. Pour en garder un, mettez-le d’abord dans les bons essais.</string>
     <string name="video_quality">Qualité vidéo</string>
     <string name="quality_line">%1$s, environ %2$d Mo par minute</string>
     <string name="no_4k">La 4K n’est pas disponible sur ce téléphone.</string>

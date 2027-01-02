@@ -157,13 +157,12 @@
     <string name="preparing_n">Voorbereiden: %1$d van %2$d</string>
     <string name="preparing_text">Houd de app open.</string>
     <string name="delete_after_24">Pogingen na 24 uur verwijderen</string>
-    <string name="only_inside">Tops en goede pogingen blijven bewaard. Verwijderde pogingen zijn niet te herstellen.</string>
-    <string name="copies_not_deleted">Tops, goede pogingen en kopieën in de galerij blijven bewaard.</string>
+    <string name="copies_deleted_too">Ook hun kopieën in de galerij. Tops en goede pogingen blijven bewaard.</string>
     <plurals name="delete_attempts_title">
         <item quantity="one">%d poging nu verwijderen?</item>
         <item quantity="other">%d pogingen nu verwijderen?</item>
     </plurals>
-    <string name="delete_attempts_text">Ze zijn ouder dan 24 uur. Wil je er een bewaren, verplaats die dan eerst naar goede pogingen.</string>
+    <string name="delete_attempts_text">Ook hun kopieën in de galerij worden verwijderd. Wil je er een bewaren, verplaats die dan eerst naar goede pogingen.</string>
     <string name="video_quality">Videokwaliteit</string>
     <string name="quality_line">%1$s, ongeveer %2$d MB per minuut</string>
     <string name="no_4k">4K is niet beschikbaar op deze telefoon.</string>

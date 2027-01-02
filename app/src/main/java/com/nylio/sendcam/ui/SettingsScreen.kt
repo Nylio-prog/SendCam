@@ -74,7 +74,7 @@ fun SettingsScreen(library: Library, uhd: suspend (Context) -> Boolean = { withC
         IconButton(onBack, Modifier.padding(4.dp)) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
         Text(stringResource(R.string.settings), Modifier.padding(start = 20.dp, bottom = 12.dp), style = MaterialTheme.typography.headlineLarge)
         SwitchRow(
-            stringResource(R.string.delete_after_24), stringResource(if (albums.attempts == null) R.string.only_inside else R.string.copies_not_deleted), deletes,
+            stringResource(R.string.delete_after_24), stringResource(R.string.copies_deleted_too), deletes,
         ) { on -> if (on && old > 0) confirm = true else library.setDeletesAttempts(on) }
         Column(
             Modifier.fillMaxWidth().clickable(onClickLabel = stringResource(R.string.choose)) { choosingQuality = true }.padding(horizontal = 20.dp, vertical = 14.dp),

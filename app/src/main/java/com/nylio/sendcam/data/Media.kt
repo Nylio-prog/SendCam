@@ -174,6 +174,35 @@ internal fun sortCopies(context: Context, albums: Albums): Boolean = runCatching
     }.all { it }
 }.onFailure { Log.e("Media", "sort copies", it) }.getOrDefault(false)
 
+/**
+ * Deletes copies of attempts from the album for attempts: those of the clips that are [gone], and older ones that no clip uses,
+ * as their attempt was deleted before. Copies that the user moved to another album stay, and so do all other videos.
+ */
+internal fun deleteAttemptCopies(context: Context, albums: Albums, gone: Set<String>, used: Set<String>, before: Long) {
+    val all = MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+    fun ids(uris: Set<String>) = uris.mapTo(mutableSetOf()) { ContentUris.parseId(Uri.parse(it)) }
+    setOfNotNull(albums.attempts, ATTEMPTS_ALBUM).forEach { album ->
+        runCatching {
+            val goneIds = ids(gone)
+            val usedIds = ids(used)
+            context.contentResolver.query(
+                all, arrayOf(MediaStore.Video.Media._ID, MediaStore.Video.Media.DISPLAY_NAME, MediaStore.Video.Media.DATE_ADDED),
+                "${MediaStore.Video.Media.RELATIVE_PATH}=?", arrayOf("$album/"), null,
+            )!!.use { c ->
+                buildList {
+                    while (c.moveToNext()) {
+                        val id = c.getLong(0)
+                        val old = id !in usedIds && c.getLong(2) * 1000 <= before
+                        if (c.getString(1).startsWith(Kind.ATTEMPT.fileName + "_") && (id in goneIds || old)) add(id)
+                    }
+                }
+            }.forEach { id ->
+                runCatching { context.contentResolver.delete(ContentUris.withAppendedId(all, id), null, null) }.onFailure { Log.e("Media", "delete copy $id", it) }
+            }
+        }.onFailure { Log.e("Media", "delete copies", it) }
+    }
+}
+
 /** Makes, replaces or removes the full copy of a clip in the gallery, as the settings and the clip ask for now. */
 internal suspend fun updateCopy(
     context: Context, library: Library, clip: Clip,

@@ -145,12 +145,11 @@
     <string name="preparing_n">%2$d개 중 %1$d번째 준비 중</string>
     <string name="preparing_text">앱을 열어 두세요.</string>
     <string name="delete_after_24">24시간 후 시도 삭제</string>
-    <string name="only_inside">완등과 좋은 시도는 유지돼요. 삭제된 시도는 복구할 수 없어요.</string>
-    <string name="copies_not_deleted">완등, 좋은 시도, 갤러리 사본은 유지돼요.</string>
+    <string name="copies_deleted_too">갤러리 사본도 삭제돼요. 완등과 좋은 시도는 유지돼요.</string>
     <plurals name="delete_attempts_title">
         <item quantity="other">지금 시도 %d개를 삭제할까요?</item>
     </plurals>
-    <string name="delete_attempts_text">24시간이 지난 시도예요. 남기려면 먼저 좋은 시도로 옮기세요.</string>
+    <string name="delete_attempts_text">갤러리 사본도 삭제돼요. 남기려면 먼저 좋은 시도로 옮기세요.</string>
     <string name="video_quality">동영상 화질</string>
     <string name="quality_line">%1$s, 분당 약 %2$dMB</string>
     <string name="no_4k">이 휴대폰에서는 4K를 사용할 수 없어요.</string>

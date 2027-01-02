@@ -33,7 +33,7 @@ class OldAttemptsTest {
     private val app = RuntimeEnvironment.getApplication()
     private val now = System.currentTimeMillis()
 
-    /** Attempts wait for their copy in the gallery before they are deleted. GalleryCopyTest covers that. */
+    /** GalleryCopyTest covers the copies in the gallery. */
     @Before fun withoutCopies() {
         app.getSharedPreferences("settings", 0).edit().putString("album_sends", "").putString("album_attempts", "").commit()
     }

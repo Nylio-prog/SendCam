@@ -52,16 +52,19 @@ private const val HOUR = 3_600_000L
 class FakeGallery : ContentProvider() {
     val videos = sortedMapOf<Long, String>()
     val names = mutableMapOf<Long, String>()
+    val added = mutableMapOf<Long, Long>() // ms
     var full = false
     private var last = 0L
     override fun onCreate() = true
     override fun insert(uri: Uri, values: ContentValues?): Uri {
         videos[++last] = values!!.getAsString(MediaStore.Video.Media.RELATIVE_PATH)
+        values.getAsString(MediaStore.Video.Media.DISPLAY_NAME)?.let { names[last] = it }
+        added[last] = System.currentTimeMillis()
         return ContentUris.withAppendedId(uri, last)
     }
     override fun delete(uri: Uri, s: String?, a: Array<out String>?) = if (videos.remove(ContentUris.parseId(uri)) != null) 1 else 0
     override fun query(uri: Uri, p: Array<out String>?, s: String?, a: Array<out String>?, o: String?) =
-        if (a != null) MatrixCursor(p).apply { videos.filterValues { "$it/" == a.single() }.keys.forEach { addRow(arrayOf(it, names[it] ?: "other.mp4")) } }
+        if (a != null) MatrixCursor(p).apply { videos.filterValues { "$it/" == a.single() }.keys.forEach { addRow(arrayOf<Any>(it, names[it] ?: "other.mp4", (added[it] ?: 0) / 1000).take(p!!.size)) } }
         else MatrixCursor(arrayOf("_id")).apply { ContentUris.parseId(uri).let { if (it in videos) addRow(arrayOf(it)) } }
     override fun update(uri: Uri, v: ContentValues?, s: String?, a: Array<out String>?): Int {
         if (full) throw IllegalStateException("full")
@@ -95,8 +98,9 @@ class GalleryCopyTest {
         return library.addClip(session, File(library.folder, "$name.mp4"), now, 9000, 0, 9000, if (send) Kind.SEND else Kind.ATTEMPT, imported = imported)
     }
     private fun clip(id: Long) = library.sessions.value!!.flatMap { it.clips }.single { it.id == id }
-    private val export: suspend (Context, Clip, String, suspend (Uri) -> Unit) -> Unit = { c, _, album, done ->
-        done(c.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, ContentValues().apply { put(MediaStore.Video.Media.RELATIVE_PATH, album) })!!)
+    private val export: suspend (Context, Clip, String, suspend (Uri) -> Unit) -> Unit = { c, clip, album, done ->
+        val name = mapOf(Kind.SEND to "Send", Kind.GOOD to "GoodTry", Kind.ATTEMPT to "Attempt")[clip.kind]
+        done(c.contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, ContentValues().apply { put(MediaStore.Video.Media.RELATIVE_PATH, album); put(MediaStore.Video.Media.DISPLAY_NAME, "${name}_${clip.id}.mp4") })!!)
     }
     private fun copyAll(export: suspend (Context, Clip, String, suspend (Uri) -> Unit) -> Unit = this.export) =
         runBlocking { withTimeout(10_000) { GalleryCopyJob.copyAll(library) { updateCopy(app, library, it, export) } } }
@@ -196,21 +200,47 @@ class GalleryCopyTest {
         assertEquals(NO_COPY, clip(id).copyPending)
     }
 
-    @Test fun failedCopyIsKeptForLaterAndTheAttemptWithIt() {
-        library.setAlbums(Albums(null, "Movies/Falls"))
+    @Test fun copiesOfOldAttemptsAreDeletedToo() {
+        val album = "Movies/SendCam Attempts"
+        val fall = add("fall", false); val moved = add("moved", false); add("top", true); val good = add("good", false)
+        runBlocking { library.setKind(listOf(good), Kind.GOOD).join() }
+        copyAll()
+        fun id(clip: Long) = ContentUris.parseId(Uri.parse(clip(clip).copyUri))
+        val fallCopy = id(fall); val movedCopy = id(moved)
+        gallery.videos[movedCopy] = "DCIM/Keep" // in the gallery, by the user
+        // Left by attempts that were deleted before, one of them just now, and a video that is not ours
+        listOf("Attempt_1.mp4" to 30L, "Attempt_2.mp4" to -20L, "mine.mp4" to 30L).forEachIndexed { i, (name, hours) ->
+            gallery.videos[100L + i] = album; gallery.names[100L + i] = name; gallery.added[100L + i] = now - hours * HOUR
+        }
+        runBlocking { library.deleteOldAttempts(now + 25 * HOUR).join() }
+        assertEquals("nothing goes unless the setting is on", 7, gallery.videos.size)
         library.setDeletesAttempts(true)
-        val bad = add("bad", false); val good = add("good", false)
-        assertTrue(copyAll { c, clip, album, done -> if (clip.id == bad) throw IOException("full") else export(c, clip, album, done) })
+        runBlocking { library.deleteOldAttempts(now).join() }
+        assertEquals("the attempt is not old yet", true, fallCopy in gallery.videos)
+        assertEquals(setOf(101L, 102L), gallery.videos.keys.filter { it >= 100 }.toSet())
+        runBlocking { library.deleteOldAttempts(now + 25 * HOUR).join() }
+        assertEquals(listOf(Kind.SEND, Kind.GOOD), library.sessions.value!!.single().clips.map { it.kind }.sorted())
+        assertEquals(listOf("DCIM/Keep", "Movies/SendCam Good Tries", "Movies/SendCam Sends", album, album), albums.sorted().sortedBy { it == album })
+        assertFalse(fallCopy in gallery.videos)
+    }
+
+    @Test fun oldAttemptsDoNotWaitForTheirCopy() {
+        library.setDeletesAttempts(true)
+        val bad = add("bad", false)
+        assertTrue(copyAll { _, _, _, _ -> throw IOException("full") })
         assertEquals(COPY, clip(bad).copyPending)
         runBlocking { library.deleteOldAttempts(now + 25 * HOUR).join() }
-        assertEquals(listOf(bad), library.sessions.value!!.single().attempts.map { it.id })
-        assertNull(library.sessions.value!!.single().clips.find { it.id == good })
-        assertEquals("the copy of the deleted attempt stays", 1, albums.size)
-        assertFalse(copyAll())
-        runBlocking { library.deleteOldAttempts(now + 25 * HOUR).join() }
-        assertEquals(2, library.sessions.value!!.single().attemptCount)
+        assertEquals(1, library.sessions.value!!.single().attemptCount)
         assertEquals(0, library.sessions.value!!.single().attempts.size)
-        assertEquals(2, albums.size)
+        assertFalse(copyAll())
+        assertEquals(emptyList<String>(), albums)
+    }
+
+    @Test fun attemptDeletedWhileItIsCopiedLeavesNoCopy() {
+        library.setDeletesAttempts(true)
+        add("fall", false)
+        copyAll { c, clip, album, done -> library.deleteOldAttempts(now + 25 * HOUR).join(); export(c, clip, album, done) }
+        assertEquals(emptyList<String>(), albums)
     }
 
     @Test fun filmingStopsTheCopy() = runBlocking {

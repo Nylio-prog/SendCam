@@ -157,13 +157,12 @@
     <string name="preparing_n">Preparing %1$d of %2$d</string>
     <string name="preparing_text">Keep the app open.</string>
     <string name="delete_after_24">Delete attempts after 24 hours</string>
-    <string name="only_inside">Sends and good tries are kept. Deleted attempts can\'t be recovered.</string>
-    <string name="copies_not_deleted">Sends, good tries and gallery copies are kept.</string>
+    <string name="copies_deleted_too">Their gallery copies are deleted too. Sends and good tries are kept.</string>
     <plurals name="delete_attempts_title">
         <item quantity="one">Delete %d attempt now?</item>
         <item quantity="other">Delete %d attempts now?</item>
     </plurals>
-    <string name="delete_attempts_text">They are older than 24 hours. To keep one, move it to good tries first.</string>
+    <string name="delete_attempts_text">Their gallery copies are deleted too. To keep one, move it to good tries first.</string>
     <string name="video_quality">Video quality</string>
     <string name="quality_line">%1$s, about %2$d MB/min</string>
     <string name="no_4k">4K isn\'t available on this phone.</string>

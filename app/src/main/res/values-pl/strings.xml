@@ -166,15 +166,14 @@
     <string name="preparing_n">Przygotowywanie %1$d z %2$d</string>
     <string name="preparing_text">Nie zamykaj aplikacji.</string>
     <string name="delete_after_24">Usuwaj próby po 24 godzinach</string>
-    <string name="only_inside">Przejścia i dobre próby zostają. Usuniętych prób nie można odzyskać.</string>
-    <string name="copies_not_deleted">Przejścia, dobre próby i kopie w galerii zostają.</string>
+    <string name="copies_deleted_too">Także ich kopie w galerii. Przejścia i dobre próby zostają.</string>
     <plurals name="delete_attempts_title">
         <item quantity="one">Usunąć teraz %d próbę?</item>
         <item quantity="few">Usunąć teraz %d próby?</item>
         <item quantity="many">Usunąć teraz %d prób?</item>
         <item quantity="other">Usunąć teraz %d próby?</item>
     </plurals>
-    <string name="delete_attempts_text">Mają ponad 24 godziny. Aby którąś zachować, najpierw przenieś ją do dobrych prób.</string>
+    <string name="delete_attempts_text">Ich kopie w galerii też zostaną usunięte. Aby którąś zachować, najpierw przenieś ją do dobrych prób.</string>
     <string name="video_quality">Jakość wideo</string>
     <string name="quality_line">%1$s, około %2$d MB na minutę</string>
     <string name="no_4k">4K nie jest dostępne na tym telefonie.</string>

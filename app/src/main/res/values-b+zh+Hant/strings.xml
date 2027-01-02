@@ -145,12 +145,11 @@
     <string name="preparing_n">正在準備 %1$d/%2$d</string>
     <string name="preparing_text">請讓應用程式保持開啟。</string>
     <string name="delete_after_24">24 小時後刪除嘗試</string>
-    <string name="only_inside">完攀和好嘗試會保留。刪除的嘗試無法復原。</string>
-    <string name="copies_not_deleted">完攀、好嘗試和相簿中的副本會保留。</string>
+    <string name="copies_deleted_too">相簿中的副本也會刪除。完攀和好嘗試會保留。</string>
     <plurals name="delete_attempts_title">
         <item quantity="other">現在要刪除 %d 次嘗試嗎？</item>
     </plurals>
-    <string name="delete_attempts_text">這些嘗試已超過 24 小時。如要保留，請先移到好嘗試。</string>
+    <string name="delete_attempts_text">相簿中的副本也會刪除。如要保留，請先移到好嘗試。</string>
     <string name="video_quality">影片畫質</string>
     <string name="quality_line">%1$s，每分鐘約 %2$d MB</string>
     <string name="no_4k">這支手機不支援 4K。</string>

@@ -145,12 +145,11 @@
     <string name="preparing_n">Hazırlanıyor: %1$d/%2$d</string>
     <string name="preparing_text">Uygulamayı açık tut.</string>
     <string name="delete_after_24">Denemeleri 24 saat sonra sil</string>
-    <string name="only_inside">Çıkışlar ve iyi denemeler kalır. Silinen denemeler geri getirilemez.</string>
-    <string name="copies_not_deleted">Çıkışlar, iyi denemeler ve galerideki kopyalar kalır.</string>
+    <string name="copies_deleted_too">Galerideki kopyaları da silinir. Çıkışlar ve iyi denemeler kalır.</string>
     <plurals name="delete_attempts_title">
         <item quantity="other">%d deneme şimdi silinsin mi?</item>
     </plurals>
-    <string name="delete_attempts_text">24 saatten eskiler. Saklamak istediğini önce iyi denemelere taşı.</string>
+    <string name="delete_attempts_text">Galerideki kopyaları da silinir. Saklamak istediğini önce iyi denemelere taşı.</string>
     <string name="video_quality">Video kalitesi</string>
     <string name="quality_line">%1$s, dakikada yaklaşık %2$d MB</string>
     <string name="no_4k">Bu telefonda 4K kullanılamıyor.</string>

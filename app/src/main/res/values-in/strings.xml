@@ -145,12 +145,11 @@
     <string name="preparing_n">Menyiapkan %1$d dari %2$d</string>
     <string name="preparing_text">Biarkan aplikasi terbuka.</string>
     <string name="delete_after_24">Hapus percobaan setelah 24 jam</string>
-    <string name="only_inside">Top dan nyaris top disimpan. Percobaan yang dihapus tidak bisa dipulihkan.</string>
-    <string name="copies_not_deleted">Top, nyaris top, dan salinan di galeri tetap ada.</string>
+    <string name="copies_deleted_too">Salinannya di galeri juga dihapus. Top dan nyaris top disimpan.</string>
     <plurals name="delete_attempts_title">
         <item quantity="other">Hapus %d percobaan sekarang?</item>
     </plurals>
-    <string name="delete_attempts_text">Usianya lebih dari 24 jam. Untuk menyimpan salah satunya, pindahkan dulu ke nyaris top.</string>
+    <string name="delete_attempts_text">Salinannya di galeri juga dihapus. Untuk menyimpan salah satunya, pindahkan dulu ke nyaris top.</string>
     <string name="video_quality">Kualitas video</string>
     <string name="quality_line">%1$s, sekitar %2$d MB per menit</string>
     <string name="no_4k">4K tidak tersedia di ponsel ini.</string>

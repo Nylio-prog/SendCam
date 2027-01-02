@@ -466,12 +466,13 @@ class Library internal constructor(context: Context) {
         deleteOldAttempts()
     }
 
-    /** Deletes the videos of attempts older than 24 hours, if the user asked for it. The session keeps their number. */
+    /** Deletes the videos of attempts older than 24 hours and their copies in the gallery, if the user asked for it. The session keeps their number. */
     fun deleteOldAttempts(now: Long = System.currentTimeMillis()) = scope.launch {
         if (!_deletesAttempts.value || saving) return@launch
         val old = db.readableDatabase.query("clip", null, "is_send=0 AND good=0", null, null, null, null).use { c ->
             buildList { while (c.moveToNext()) add(clip(c)) }
-        }.filter { it.timeLeft(now) <= 0 && (it.copyPending == NO_COPY || _albums.value.attempts == null) } // copied first
+        }.filter { it.timeLeft(now) <= 0 }
+        val gone = mutableSetOf<String>()
         old.forEach {
             if (!it.file.delete() && it.file.exists()) return@forEach // try again next time
             it.thumb.delete()
@@ -485,8 +486,11 @@ class Library internal constructor(context: Context) {
             } finally {
                 db.writableDatabase.endTransaction()
             }
+            it.copyUri?.let(gone::add)
         }
         if (old.isNotEmpty()) reload()
+        val used = db.readableDatabase.rawQuery("SELECT copy_uri FROM clip WHERE copy_uri IS NOT NULL", null).use { c -> buildSet { while (c.moveToNext()) add(c.getString(0)) } }
+        deleteAttemptCopies(app, _albums.value, gone, used, now - KEEP_ATTEMPTS_MS)
     }
 
     /** The user deletes the clip: its movements go too. Only the times of the trim stay, for the habits. */

@@ -157,15 +157,14 @@
     <string name="preparing_n">Подготовка %1$d из %2$d</string>
     <string name="preparing_text">Не закрывайте приложение.</string>
     <string name="delete_after_24">Удалять попытки через 24 часа</string>
-    <string name="only_inside">Пролазы и «Почти» сохраняются. Удалённые попытки нельзя восстановить.</string>
-    <string name="copies_not_deleted">Пролазы, «Почти» и копии в галерее сохраняются.</string>
+    <string name="copies_deleted_too">Их копии в галерее тоже удаляются. Пролазы и «Почти» сохраняются.</string>
     <plurals name="delete_attempts_title">
         <item quantity="one">Удалить %d попытку сейчас?</item>
         <item quantity="few">Удалить %d попытки сейчас?</item>
         <item quantity="many">Удалить %d попыток сейчас?</item>
         <item quantity="other">Удалить %d попытки сейчас?</item>
     </plurals>
-    <string name="delete_attempts_text">Они старше 24 часов. Чтобы сохранить попытку, сначала перенесите её в «Почти».</string>
+    <string name="delete_attempts_text">Их копии в галерее тоже удалятся. Чтобы сохранить попытку, сначала перенесите её в «Почти».</string>
     <string name="video_quality">Качество видео</string>
     <string name="quality_line">%1$s, около %2$d МБ в минуту</string>
     <string name="no_4k">4K недоступно на этом телефоне.</string>

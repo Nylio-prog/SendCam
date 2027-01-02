@@ -157,13 +157,12 @@
     <string name="preparing_n">Bereite %1$d von %2$d vor</string>
     <string name="preparing_text">Lass die App offen.</string>
     <string name="delete_after_24">Versuche nach 24 Stunden löschen</string>
-    <string name="only_inside">Tops und gute Trys bleiben erhalten. Gelöschte Versuche sind endgültig weg.</string>
-    <string name="copies_not_deleted">Tops, gute Trys und Kopien in der Galerie bleiben erhalten.</string>
+    <string name="copies_deleted_too">Auch ihre Kopien in der Galerie. Tops und gute Trys bleiben erhalten.</string>
     <plurals name="delete_attempts_title">
         <item quantity="one">%d Versuch jetzt löschen?</item>
         <item quantity="other">%d Versuche jetzt löschen?</item>
     </plurals>
-    <string name="delete_attempts_text">Sie sind älter als 24 Stunden. Verschiebe Versuche, die du behalten willst, vorher zu den guten Trys.</string>
+    <string name="delete_attempts_text">Auch ihre Kopien in der Galerie werden gelöscht. Verschiebe Versuche, die du behalten willst, vorher zu den guten Trys.</string>
     <string name="video_quality">Videoqualität</string>
     <string name="quality_line">%1$s, etwa %2$d MB pro Minute</string>
     <string name="no_4k">4K ist auf diesem Handy nicht verfügbar.</string>

@@ -157,13 +157,12 @@
     <string name="preparing_n">Preparando %1$d de %2$d</string>
     <string name="preparing_text">Mantenha o app aberto.</string>
     <string name="delete_after_24">Excluir tentativas após 24 horas</string>
-    <string name="only_inside">As cadenas e as boas tentativas são mantidas. Tentativas excluídas não podem ser recuperadas.</string>
-    <string name="copies_not_deleted">As cadenas, as boas tentativas e as cópias da galeria são mantidas.</string>
+    <string name="copies_deleted_too">As cópias na galeria também. As cadenas e as boas tentativas são mantidas.</string>
     <plurals name="delete_attempts_title">
         <item quantity="one">Excluir %d tentativa agora?</item>
         <item quantity="other">Excluir %d tentativas agora?</item>
     </plurals>
-    <string name="delete_attempts_text">Elas têm mais de 24 horas. Para manter uma, mova-a antes para as boas tentativas.</string>
+    <string name="delete_attempts_text">As cópias na galeria também são excluídas. Para manter uma, mova-a antes para as boas tentativas.</string>
     <string name="video_quality">Qualidade do vídeo</string>
     <string name="quality_line">%1$s, cerca de %2$d MB por minuto</string>
     <string name="no_4k">4K não está disponível neste celular.</string>

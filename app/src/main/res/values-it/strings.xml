@@ -151,13 +151,12 @@
     <string name="preparing_n">Preparazione %1$d di %2$d</string>
     <string name="preparing_text">Tieni aperta l’app.</string>
     <string name="delete_after_24">Elimina i tentativi dopo 24 ore</string>
-    <string name="only_inside">I chiusi e i bei tentativi restano. I tentativi eliminati non si possono recuperare.</string>
-    <string name="copies_not_deleted">I chiusi, i bei tentativi e le copie nella galleria restano.</string>
+    <string name="copies_deleted_too">Anche le loro copie nella galleria. I chiusi e i bei tentativi restano.</string>
     <plurals name="delete_attempts_title">
         <item quantity="one">Eliminare %d tentativo adesso?</item>
         <item quantity="other">Eliminare %d tentativi adesso?</item>
     </plurals>
-    <string name="delete_attempts_text">Hanno più di 24 ore. Per tenerne uno, spostalo prima nei bei tentativi.</string>
+    <string name="delete_attempts_text">Vengono eliminate anche le copie nella galleria. Per tenerne uno, spostalo prima nei bei tentativi.</string>
     <string name="video_quality">Qualità video</string>
     <string name="quality_line">%1$s, circa %2$d MB al minuto</string>
     <string name="no_4k">Il 4K non è disponibile su questo telefono.</string>
